@@ -104,7 +104,7 @@ module Omnizip
           end
 
           offset = 30
-          filename = data[offset, filename_length].force_encoding("UTF-8")
+          filename = Filename.decode(data[offset, filename_length], flags)
           offset += filename_length
 
           extra_field = data[offset, extra_field_length]
