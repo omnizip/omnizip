@@ -16,7 +16,7 @@ module Omnizip
         module_function
 
         def decode(bytes, flags)
-          if (flags & Constants::FLAG_UTF8).positive?
+          if flags.anybits?(Constants::FLAG_UTF8)
             return bytes.dup.force_encoding(Encoding::UTF_8).scrub
           end
 

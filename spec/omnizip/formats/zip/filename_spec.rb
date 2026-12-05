@@ -47,19 +47,19 @@ RSpec.describe Omnizip::Formats::Zip::Filename do
         compression_method: Omnizip::Formats::Zip::Constants::COMPRESSION_STORE,
         last_mod_time: 0, last_mod_date: 0x21, crc32: Zlib.crc32(content),
         compressed_size: content.bytesize, uncompressed_size: content.bytesize,
-        filename: name,
+        filename: name
       )
       central = Omnizip::Formats::Zip::CentralDirectoryHeader.new(
         version_made_by: 0x0314, version_needed: 10, flags: 0,
         compression_method: Omnizip::Formats::Zip::Constants::COMPRESSION_STORE,
         last_mod_time: 0, last_mod_date: 0x21, crc32: Zlib.crc32(content),
         compressed_size: content.bytesize, uncompressed_size: content.bytesize,
-        local_header_offset: 0, filename: name,
+        local_header_offset: 0, filename: name
       )
       eocd = Omnizip::Formats::Zip::EndOfCentralDirectory.new(
         total_entries_this_disk: 1, total_entries: 1,
         central_directory_size: central.to_binary.bytesize,
-        central_directory_offset: local.to_binary.bytesize + content.bytesize,
+        central_directory_offset: local.to_binary.bytesize + content.bytesize
       )
       File.binwrite(path, local.to_binary + content + central.to_binary + eocd.to_binary)
     end
