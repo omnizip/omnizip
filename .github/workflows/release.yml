@@ -6,6 +6,7 @@ permissions:
   contents: write
   packages: write
   id-token: write
+  pull-requests: write
 
 on:
   workflow_dispatch:
@@ -31,8 +32,6 @@ jobs:
     uses: metanorma/ci/.github/workflows/rubygems-release.yml@main
     with:
       next_version: ${{ github.event.inputs.next_version }}
-    permissions:
-      pull-requests: write
     secrets:
       # Trusted Publishing (OIDC) is the publish path (metanorma/ci#416):
       # the API-key secret is gone from the org, and a `secrets:` mapping
