@@ -31,6 +31,10 @@ jobs:
     uses: metanorma/ci/.github/workflows/rubygems-release.yml@main
     with:
       next_version: ${{ github.event.inputs.next_version }}
+    permissions:
+      pull-requests: write
     secrets:
-      rubygems-api-key: ${{ secrets.OMNIZIP_CI_RUBYGEMS_API_KEY }}
+      # Trusted Publishing (OIDC) is the publish path (metanorma/ci#416):
+      # the API-key secret is gone from the org, and a `secrets:` mapping
+      # that names an undefined secret fails the dispatch at startup.
       pat_token: ${{ secrets.OMNIZIP_CI_PAT_TOKEN }}
