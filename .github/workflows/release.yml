@@ -49,7 +49,11 @@ jobs:
       next_version: ${{ github.event.inputs.next_version }}
       release_command: ${{ github.event.inputs.release_command != '' && github.event.inputs.release_command || 'bundle exec rake release' }}
     secrets:
-      rubygems-api-key: ${{ secrets.OMNIZIP_CI_RUBYGEMS_API_KEY }}
+      # Trusted Publishing (OIDC) is the publish path: the API-key secret is
+      # gone from the org, and a `secrets:` mapping that names an undefined
+      # secret fails the dispatch at startup (every release since the removal
+      # died with startup_failure). rubygems-release.yml falls through to the
+      # OIDC flow when rubygems-api-key is absent (metanorma/ci#416).
       pat_token: ${{ secrets.OMNIZIP_CI_PAT_TOKEN }}
 
   platform-publish:
