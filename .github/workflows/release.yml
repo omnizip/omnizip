@@ -6,6 +6,11 @@ permissions:
   contents: write
   packages: write
   id-token: write
+  # The shared release workflow opens the version-bump pull request and
+  # waits for it to merge (metanorma/ci); a called workflow may only use
+  # the permissions its caller grants, and the missing grant failed every
+  # dispatch at startup.
+  pull-requests: write
 
 on:
   workflow_dispatch:
