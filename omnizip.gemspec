@@ -38,18 +38,19 @@ Gem::Specification.new do |spec|
   spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "base64", "~> 0.2"
-  spec.add_dependency "bindata", "~> 2.4"
-  spec.add_dependency "cabriolet", "~> 0.2", ">= 0.2.4"
+  spec.add_dependency "base64", "~> 0.3.0"
+  spec.add_dependency "bindata", "~> 3.0.1"
+  spec.add_dependency "cabriolet", "~> 0.3.0"
   # The ffi binding of the cdylib (JRuby/TruffleRuby ship no Fiddle;
   # leptris-ruby precedent for the hard dep — those engines bundle
   # ffi, and MRI uses it only when fiddle is absent or
   # OMNIZIP_BINDING=ffi).
-  spec.add_dependency "ffi", "~> 1.15"
-  # 0.8 is the floor, not a preference. Before it, the :symbol attribute type
-  # is unregistered and `default:` lambdas are evaluated against the class,
-  # so ConversionOptions and ParallelOptions both fail to build.
-  spec.add_dependency "lutaml-model", "~> 0.8"
-  spec.add_dependency "marcel", "~> 1.0"
-  spec.add_dependency "rexml", "~> 3.3"
+  spec.add_dependency "ffi", "~> 1.17.4"
+  # The 0.8 line is required, not a preference: before 0.8 the :symbol
+  # attribute type is unregistered and `default:` lambdas are evaluated
+  # against the class, so ConversionOptions and ParallelOptions both fail
+  # to build. Floored at the latest patch of the line.
+  spec.add_dependency "lutaml-model", "~> 0.8.211"
+  spec.add_dependency "marcel", "~> 2.1.0"
+  spec.add_dependency "rexml", "~> 3.4.5"
 end
