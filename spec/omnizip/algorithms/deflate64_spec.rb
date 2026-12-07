@@ -26,22 +26,37 @@ RSpec.describe Omnizip::Algorithms::Deflate64 do
     end
   end
 
+  describe "wire format" do
+    it "opens with a final dynamic block (BFINAL=1, BTYPE=10)" do
+      compressed = described_class.compress("Hello, wire format! " * 20)
+
+      expect(compressed.getbyte(0) & 0x07).to eq(0b101)
+    end
+
+    it "does not emit a zlib wrapper" do
+      compressed = described_class.compress("Hello, wire format! " * 20)
+
+      expect(compressed.getbyte(0)).not_to eq(0x78)
+    end
+  end
+
   describe "#compress and #decompress" do
     let(:algorithm) { described_class.new }
 
+    def round_trip(original)
+      compressed = StringIO.new
+      decompressed = StringIO.new
+
+      algorithm.compress(StringIO.new(original), compressed)
+      algorithm.decompress(StringIO.new(compressed.string), decompressed)
+
+      decompressed.string
+    end
+
     context "with simple text data" do
       it "compresses and decompresses correctly" do
-        original = "Hello, World! " * 100
-        compressed = StringIO.new
-        decompressed = StringIO.new
-
-        algorithm.compress(StringIO.new(original), compressed)
-        algorithm.decompress(
-          StringIO.new(compressed.string),
-          decompressed,
-        )
-
-        expect(decompressed.string).to eq(original)
+        expect(round_trip("Hello, World! " * 100))
+          .to eq("Hello, World! " * 100)
       end
     end
 
@@ -49,61 +64,54 @@ RSpec.describe Omnizip::Algorithms::Deflate64 do
       it "achieves good compression ratio" do
         original = "A" * 10_000
         compressed = StringIO.new
-
         algorithm.compress(StringIO.new(original), compressed)
 
         ratio = compressed.string.bytesize.to_f / original.bytesize
         expect(ratio).to be < 0.1
       end
+
+      it "round-trips a match longer than 258 bytes (length code 285)" do
+        original = "A" * 700_000
+
+        expect(round_trip(original)).to eq(original)
+      end
     end
 
     context "with random data" do
       it "handles incompressible data" do
-        original = Random.new.bytes(1000)
-        compressed = StringIO.new
-        decompressed = StringIO.new
+        original = Random.new(1).bytes(1000)
 
-        algorithm.compress(StringIO.new(original), compressed)
-        algorithm.decompress(
-          StringIO.new(compressed.string),
-          decompressed,
-        )
-
-        expect(decompressed.string).to eq(original)
+        expect(round_trip(original)).to eq(original)
       end
     end
 
     context "with empty data" do
       it "handles empty input" do
-        original = ""
-        compressed = StringIO.new
-        decompressed = StringIO.new
+        expect(round_trip("")).to eq("")
+      end
 
-        algorithm.compress(StringIO.new(original), compressed)
-        algorithm.decompress(
-          StringIO.new(compressed.string),
-          decompressed,
-        )
+      it "emits a decodable empty stream rather than zero bytes" do
+        compressed = described_class.compress("")
 
-        expect(decompressed.string).to eq(original)
+        expect(compressed).not_to be_empty
+        expect(described_class.decompress(compressed)).to eq("")
+      end
+    end
+
+    context "with a repeat beyond 32 KiB" do
+      it "round-trips a 64 KiB-window match" do
+        original = Random.new(2).bytes(40_000) * 2
+
+        expect(round_trip(original)).to eq(original)
       end
     end
 
     context "with large data requiring 64KB window" do
-      it "uses extended dictionary" do
-        # Create data that benefits from 64KB window
-        chunk = "Pattern#{rand(1000)} " * 100
+      it "uses the extended dictionary" do
+        chunk = "Pattern #{rand(1000)} " * 100
         original = (chunk * 100).slice(0, 70_000)
-        compressed = StringIO.new
-        decompressed = StringIO.new
 
-        algorithm.compress(StringIO.new(original), compressed)
-        algorithm.decompress(
-          StringIO.new(compressed.string),
-          decompressed,
-        )
-
-        expect(decompressed.string).to eq(original)
+        expect(round_trip(original)).to eq(original)
       end
     end
   end
@@ -121,18 +129,8 @@ RSpec.describe Omnizip::Algorithms::Deflate64 do
       ]
 
       test_cases.each do |original|
-        compressed = StringIO.new
-        decompressed = StringIO.new
-        algorithm = described_class.new
-
-        algorithm.compress(StringIO.new(original), compressed)
-        algorithm.decompress(
-          StringIO.new(compressed.string),
-          decompressed,
-        )
-
-        expect(decompressed.string).to eq(original),
-                                       "Failed for input: #{original.inspect}"
+        expect(described_class.decompress(described_class.compress(original)))
+          .to eq(original), "Failed for input: #{original.inspect}"
       end
     end
   end
@@ -140,6 +138,7 @@ RSpec.describe Omnizip::Algorithms::Deflate64 do
   describe "algorithm registration" do
     it "is registered in AlgorithmRegistry" do
       algorithm = Omnizip::AlgorithmRegistry.get(:deflate64)
+
       expect(algorithm).to eq(described_class)
     end
   end

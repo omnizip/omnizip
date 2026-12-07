@@ -1,148 +1,286 @@
 # frozen_string_literal: true
 
-require "json"
+require "stringio"
 
 module Omnizip
   module Algorithms
     class Deflate64
-      # Deflate64 decoder
+      # Wire-format Deflate64 decoder.
+      #
+      # Parses RFC 1951 block structure (stored / fixed / dynamic)
+      # with the Deflate64 extensions: a 32-entry distance alphabet
+      # covering a 64 KiB window and length code 285 with 16 extra
+      # bits (lengths 3..65_538). Invalid streams fail closed with
+      # Omnizip::DecompressionError.
       class Decoder
         include Constants
+
+        FIXED_LITERAL_LENGTHS = (0...FIXED_LITERAL_CODES).map do |symbol|
+          case symbol
+          when 0..143 then 8
+          when 144..255 then 9
+          when 256..279 then 7
+          else 8
+          end
+        end.freeze
+
+        FIXED_DISTANCE_LENGTHS = Array.new(DISTANCE_CODES, 5).freeze
+
+        # Decode a raw Deflate64 stream.
+        #
+        # @param data [String] raw wire bytes
+        # @return [String] plaintext
+        def self.decode(data)
+          new(StringIO.new(data.to_s.b)).decode
+        end
 
         attr_reader :window_size
 
         def initialize(input_stream)
           @input_stream = input_stream
           @window_size = DICTIONARY_SIZE
-          @window = []
-          @huffman = HuffmanCoder.new
         end
 
-        # Decompress input stream to output stream
+        # Decompress the configured input stream to +output_stream+.
         #
-        # @param output_stream [IO] Output data stream
+        # @param output_stream [IO] plaintext destination
+        # @return [void]
         def decompress(output_stream)
-          compressed_data = @input_stream.read
-
-          # Deserialize trees and compressed data
-          literal_tree, distance_tree, data = deserialize_with_trees(compressed_data)
-
-          # Decode Huffman-encoded data
-          tokens = @huffman.decode(data, literal_tree, distance_tree)
-
-          # Reconstruct data from LZ77 tokens
-          decompressed = reconstruct_from_tokens(tokens)
-
-          output_stream.write(decompressed)
+          output_stream.write(decode)
         end
 
-        # Deserialize compressed data with Huffman trees
+        # Decode the configured input stream.
         #
-        # @param data [String] Serialized compressed data
-        # @return [Array] Literal tree, distance tree, compressed data
-        def deserialize_with_trees(data)
-          # Extract sizes (4 bytes each)
-          literal_size, distance_size = data.unpack("NN")
-          offset = 8
+        # @return [String] plaintext
+        def decode
+          data = @input_stream.read
+          return +"".b if data.nil? || data.empty?
 
-          # Extract literal tree JSON
-          literal_json = data[offset, literal_size]
-          offset += literal_size
-
-          # Extract distance tree JSON
-          distance_json = data[offset, distance_size]
-          offset += distance_size
-
-          # Extract compressed data
-          compressed = data[offset..]
-
-          # Parse trees from JSON with symbol keys as integers
-          literal_tree = parse_tree_from_json(literal_json)
-          distance_tree = parse_tree_from_json(distance_json)
-
-          [literal_tree, distance_tree, compressed]
-        end
-
-        # Parse Huffman tree from JSON with integer keys
-        #
-        # @param json [String] JSON string
-        # @return [Hash] Huffman tree with integer keys
-        def parse_tree_from_json(json)
-          parsed = JSON.parse(json)
-          # Convert string keys back to integers
-          parsed.transform_keys(&:to_i)
-        end
-
-        # Reconstruct data from LZ77 tokens
-        #
-        # @param tokens [Array<Hash>] LZ77 tokens
-        # @return [String] Decompressed data
-        def reconstruct_from_tokens(tokens)
-          output = []
-
-          tokens.each do |token|
-            if token[:type] == :literal
-              byte_char = token[:value].chr(Encoding::BINARY)
-              output << byte_char
-              @window << token[:value]
-            elsif token[:type] == :match
-              copy_from_window(
-                output,
-                token[:distance],
-                token[:length],
-              )
-            end
-
-            # Maintain 64KB window
-            while @window.size > @window_size
-              @window.shift
-            end
-          end
-
-          output.join.force_encoding(Encoding::BINARY)
-        end
-
-        # Decode single block
-        #
-        # @param data [String] Compressed block
-        # @return [String] Decompressed data
-        def decode_block(data)
-          tokens = @huffman.decode(data, {}, {})
-          reconstruct_from_tokens(tokens)
+          @data = data.b
+          @reader = BitReader.new(@data)
+          @output = +"".b
+          read_blocks
+          @output
         end
 
         private
 
-        # Copy data from sliding window
-        #
-        # @param output [Array] Output buffer
-        # @param distance [Integer] Distance back in window
-        # @param length [Integer] Number of bytes to copy
-        def copy_from_window(output, distance, length)
-          start_pos = @window.size - distance
+        def read_blocks
+          loop do
+            if @reader.eof?
+              raise Omnizip::DecompressionError,
+                    "truncated Deflate64 stream: no final block"
+            end
+            final = @reader.bit
+            read_block(@reader.bits(2))
+            break if final == 1
+          end
+        end
 
-          # Check if we're trying to copy from beyond the window
-          if start_pos.negative?
+        def read_block(type)
+          case type
+          when BLOCK_TYPE_STORED
+            read_stored_block
+          when BLOCK_TYPE_FIXED
+            read_compressed_block(FIXED_LITERAL_LENGTHS,
+                                  FIXED_DISTANCE_LENGTHS)
+          when BLOCK_TYPE_DYNAMIC
+            read_compressed_block(*read_dynamic_tables)
+          else
             raise Omnizip::DecompressionError,
-                  "Invalid distance: #{distance} exceeds window size #{@window.size}"
+                  "invalid Deflate64 block type 3 (reserved)"
+          end
+        end
+
+        def read_stored_block
+          @reader.align
+          position, length = stored_block_position
+          @output << @data.byteslice(position, length)
+          @reader.seek_byte(position + length)
+        end
+
+        def stored_block_position
+          position = @reader.byte_position
+          if position + 4 > @data.bytesize
+            raise Omnizip::DecompressionError,
+                  "truncated Deflate64 stored block header"
+          end
+          length, nlength = @data.byteslice(position, 4).unpack("vv")
+          unless nlength == (0xFFFF ^ length)
+            raise Omnizip::DecompressionError,
+                  "Deflate64 stored block LEN/NLEN mismatch"
+          end
+          if position + 4 + length > @data.bytesize
+            raise Omnizip::DecompressionError,
+                  "truncated Deflate64 stored block"
+          end
+          [position + 4, length]
+        end
+
+        def read_dynamic_tables
+          hlit = @reader.bits(5) + 257
+          hdist = @reader.bits(5) + 1
+          hclen = @reader.bits(4) + 4
+          if hlit > FIXED_LITERAL_CODES || hdist > DISTANCE_CODES
+            raise Omnizip::DecompressionError,
+                  "Deflate64 dynamic header out of range: HLIT #{hlit} " \
+                  "HDIST #{hdist}"
+          end
+          code_lengths = read_code_length_lengths(hclen)
+          table = HuffmanCoder::DecoderTable.new(code_lengths)
+          lengths = read_length_sequence(table, hlit + hdist)
+          [lengths[0, hlit], lengths[hlit, hdist]]
+        end
+
+        def read_code_length_lengths(hclen)
+          lengths = Array.new(CODE_LENGTH_CODES, 0)
+          hclen.times do |index|
+            lengths[CODE_LENGTH_ORDER[index]] = @reader.bits(3)
+          end
+          lengths
+        end
+
+        def read_length_sequence(table, total)
+          lengths = []
+          while lengths.length < total
+            symbol = table.decode(@reader)
+            if symbol <= 15
+              lengths << symbol
+            else
+              append_repeat(lengths, symbol, total)
+            end
+          end
+          lengths
+        end
+
+        def append_repeat(lengths, symbol, total)
+          count, value = repeat_spec(symbol, lengths)
+          if lengths.length + count > total
+            raise Omnizip::DecompressionError,
+                  "Deflate64 code-length run overflows HLIT+HDIST"
+          end
+          count.times { lengths << value }
+        end
+
+        def repeat_spec(symbol, lengths)
+          return repeat_previous(lengths) if symbol == 16
+          return [3 + @reader.bits(3), 0] if symbol == 17
+          return [11 + @reader.bits(7), 0] if symbol == 18
+
+          raise Omnizip::DecompressionError,
+                "invalid Deflate64 code-length symbol #{symbol}"
+        end
+
+        def repeat_previous(lengths)
+          if lengths.empty?
+            raise Omnizip::DecompressionError,
+                  "Deflate64 code-length repeat with no previous length"
+          end
+          [3 + @reader.bits(2), lengths[-1]]
+        end
+
+        def read_compressed_block(literal_lengths, distance_lengths)
+          literals = HuffmanCoder::DecoderTable.new(literal_lengths)
+          distances = HuffmanCoder::DecoderTable.new(distance_lengths)
+          loop do
+            if @reader.eof?
+              raise Omnizip::DecompressionError,
+                    "truncated Deflate64 stream inside a block"
+            end
+            symbol = literals.decode(@reader)
+            return if symbol == END_OF_BLOCK
+
+            if symbol < 256
+              @output << symbol
+            else
+              read_match(distances, symbol)
+            end
+          end
+        end
+
+        def read_match(distances, symbol)
+          length = match_length(symbol)
+          distance_symbol = distances.decode(@reader)
+          if distance_symbol >= DISTANCE_CODES
+            raise Omnizip::DecompressionError,
+                  "invalid Deflate64 distance code #{distance_symbol}"
+          end
+          distance = DISTANCE_START[distance_symbol] + 1 +
+            @reader.bits(DISTANCE_EXTRA_BITS[distance_symbol])
+          copy_match(distance, length)
+        end
+
+        def match_length(symbol)
+          index = symbol - 257
+          if index >= LENGTH_START.length
+            raise Omnizip::DecompressionError,
+                  "invalid Deflate64 length code #{symbol}"
+          end
+          LENGTH_START[index] + MIN_MATCH_LENGTH +
+            @reader.bits(LENGTH_EXTRA_BITS[index])
+        end
+
+        def copy_match(distance, length)
+          if distance > @output.bytesize
+            raise Omnizip::DecompressionError,
+                  "Deflate64 distance #{distance} exceeds output so far " \
+                  "(#{@output.bytesize} bytes)"
+          end
+          start = @output.bytesize - distance
+          if distance >= length
+            @output << @output.byteslice(start, length)
+          else
+            append_overlapping(start, distance, length)
+          end
+        end
+
+        def append_overlapping(start, distance, length)
+          pattern = @output.byteslice(start, distance)
+          repeats, remainder = length.divmod(distance)
+          @output << (pattern * repeats)
+          @output << pattern.byteslice(0, remainder) if remainder.positive?
+        end
+
+        # RFC 1951 bit reader: bits are packed LSB-first within each
+        # byte. Reads past the end raise instead of returning zeros.
+        class BitReader
+          def initialize(data)
+            @data = data
+            @position = 0
+            @limit = data.bytesize * 8
           end
 
-          length.times do |i|
-            # Handle RLE case where we copy bytes we just wrote
-            idx = (start_pos + i) % @window.size
-            byte = @window[idx]
-
-            if byte.nil?
+          def bit
+            if @position >= @limit
               raise Omnizip::DecompressionError,
-                    "Window access failed at index #{idx} (start: #{start_pos}, i: #{i})"
+                    "truncated Deflate64 stream"
             end
+            byte = @data.getbyte(@position >> 3)
+            value = (byte >> (@position & 7)) & 1
+            @position += 1
+            value
+          end
 
-            byte_char = byte.chr(Encoding::BINARY)
-            output << byte_char
-            @window << byte
+          def bits(count)
+            value = 0
+            count.times { |index| value |= bit << index }
+            value
+          end
 
-            # Maintain window size during copy
-            @window.shift if @window.size > @window_size
+          def align
+            @position = ((@position + 7) >> 3) << 3
+          end
+
+          def byte_position
+            @position >> 3
+          end
+
+          def seek_byte(position)
+            @position = position * 8
+          end
+
+          def eof?
+            @position >= @limit
           end
         end
       end
