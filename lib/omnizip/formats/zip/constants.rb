@@ -40,6 +40,7 @@ module Omnizip
         # Version needed to extract
         VERSION_DEFAULT = 20       # 2.0 - Default
         VERSION_DEFLATE = 20       # 2.0 - Deflate
+        VERSION_DEFLATE64 = 21     # 2.1 - Deflate64 (method 9)
         VERSION_ZIP64 = 45         # 4.5 - ZIP64
         VERSION_BZIP2 = 46         # 4.6 - BZIP2
         VERSION_LZMA = 63          # 6.3 - LZMA

@@ -1,27 +1,25 @@
 # frozen_string_literal: true
 
-require "zlib"
-
 module Omnizip
   module Algorithms
-    # Deflate64 (Enhanced Deflate) compression algorithm
+    # Deflate64 (Enhanced Deflate) compression algorithm.
     #
-    # Extends standard Deflate with:
-    # - 64KB sliding window (vs 32KB)
-    # - Better compression for large files
-    # - ZIP compression method 9
+    # Implements the PKWARE Deflate64 wire format used by ZIP
+    # compression method 9: RFC 1951 block structure (BFINAL/BTYPE,
+    # stored/fixed/dynamic blocks, HCLEN code-length coding) with a
+    # 64 KiB sliding window (32-entry distance alphabet) and length
+    # code 285 carrying 16 extra bits (lengths 3..65_538).
     #
-    # NOTE: This is a simplified implementation that uses standard
-    # Deflate internally, as true Deflate64 requires complex
-    # bit-level manipulation that is better handled by libraries
-    # specifically designed for it.
+    # The stream is raw Deflate64 — no zlib wrapper — which is what
+    # ZIP method 9 entries carry. The pure-Ruby core here is the
+    # portable fallback for the Rust tier (+Backends+).
     class Deflate64 < Algorithm
       # Nested classes - autoloaded
       autoload :Constants, "omnizip/algorithms/deflate64/constants"
       autoload :Decoder, "omnizip/algorithms/deflate64/decoder"
       autoload :Encoder, "omnizip/algorithms/deflate64/encoder"
       autoload :HuffmanCoder, "omnizip/algorithms/deflate64/huffman_coder"
-      autoload :Lz77Encoder, "omnizip/algorithms/deflate64/lz77_encoder"
+      autoload :LZ77Encoder, "omnizip/algorithms/deflate64/lz77_encoder"
 
       # Constants
       DICTIONARY_SIZE = 65_536 # 64KB window
@@ -40,30 +38,23 @@ module Omnizip
       # @param input [IO] Input stream
       # @param output [IO] Output stream
       # @param options [Hash] Compression options
-      # @option options [Integer] :level Compression level (1-9)
+      # @option options [Integer] :level Compression level (0-9)
       def compress(input, output, options = {})
-        raw_level = options[:level] || Zlib::DEFAULT_COMPRESSION
         data = input.read
-        return if data.nil? || data.empty?
+        data = +"".b if data.nil?
+        level = normalize_level(options[:level])
 
-        # Zlib::DEFAULT_COMPRESSION (-1) maps to the FFI's 6.
-        level = raw_level.negative? ? 6 : raw_level.clamp(0, 9)
-        compressed = Backends.compress("zlib", data, level) do
-          deflater = Zlib::Deflate.new(
-            raw_level,
-            Zlib::MAX_WBITS,
-            Zlib::MAX_MEM_LEVEL,
-          )
-          result = deflater.deflate(data, Zlib::FINISH)
-          deflater.close
-          result
+        # The Rust tier speaks the same wire format ("deflate64");
+        # the Ruby block is the pure-Ruby fallback.
+        compressed = Backends.compress("deflate64", data, level) do
+          Encoder.encode(data, level: level)
         end
         output.write(compressed)
       end
 
       # Decompress input stream to output stream
       #
-      # @param input [IO] Input stream
+      # @param input [IO] Input stream of raw Deflate64 wire bytes
       # @param output [IO] Output stream
       # @param options [Hash] Decompression options
       def decompress(input, output, _options = {})
@@ -74,14 +65,10 @@ module Omnizip
         output.set_encoding(Encoding::BINARY)
         output.binmode
 
-        # The streams this algorithm produces/consumes are zlib
-        # containers (RFC 1950); the Rust "zlib" name speaks exactly
-        # that, so the tier swap is byte-transparent.
-        decompressed = Backends.decompress("zlib", compressed, Backends::UNKNOWN_LENGTH) do
-          inflater = Zlib::Inflate.new(Zlib::MAX_WBITS)
-          result = inflater.inflate(compressed)
-          inflater.close
-          result
+        decompressed = Backends.decompress(
+          "deflate64", compressed, Backends::UNKNOWN_LENGTH
+        ) do
+          Decoder.decode(compressed)
         end
 
         # Force binary encoding to match original data
@@ -109,6 +96,14 @@ module Omnizip
       # @return [Integer] Method 9
       def self.compression_method
         9
+      end
+
+      private
+
+      def normalize_level(level)
+        level = 6 if level.nil?
+        level = 6 if level.negative?
+        level.clamp(0, 9)
       end
     end
   end

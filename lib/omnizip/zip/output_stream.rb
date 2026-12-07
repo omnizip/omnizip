@@ -166,6 +166,7 @@ compression: :deflate, level: 6)
         case symbol
         when :store, :none then COMPRESSION_STORE
         when :deflate then COMPRESSION_DEFLATE
+        when :deflate64 then COMPRESSION_DEFLATE64
         when :bzip2 then COMPRESSION_BZIP2
         when :lzma then COMPRESSION_LZMA
         when :zstandard then COMPRESSION_ZSTANDARD
@@ -208,6 +209,8 @@ compression: :deflate, level: 6)
           @current_entry_data
         when COMPRESSION_DEFLATE
           compress_deflate(@current_entry_data, @current_entry[:level])
+        when COMPRESSION_DEFLATE64
+          compress_deflate64(@current_entry_data, @current_entry[:level])
         when COMPRESSION_BZIP2
           compress_bzip2(@current_entry_data, @current_entry[:level])
         when COMPRESSION_LZMA
@@ -272,6 +275,12 @@ compression: :deflate, level: 6)
         Zlib::Deflate.new(level, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH)
       end
 
+      # Compress using Deflate64 (ZIP method 9)
+      def compress_deflate64(data, level)
+        algorithm = Omnizip::AlgorithmRegistry.get(:deflate64)
+        algorithm.compress(data, level: level)
+      end
+
       # Compress using BZip2
       def compress_bzip2(data, level)
         algorithm = Omnizip::AlgorithmRegistry.get(:bzip2)
@@ -300,6 +309,7 @@ compression: :deflate, level: 6)
         case method
         when COMPRESSION_STORE then VERSION_DEFAULT
         when COMPRESSION_DEFLATE then VERSION_DEFLATE
+        when COMPRESSION_DEFLATE64 then VERSION_DEFLATE64
         when COMPRESSION_BZIP2 then VERSION_BZIP2
         when COMPRESSION_LZMA then VERSION_LZMA
         else VERSION_DEFAULT
