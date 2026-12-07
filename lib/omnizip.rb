@@ -47,6 +47,7 @@ module Omnizip
   autoload :OptimizationRegistry, "omnizip/optimization_registry"
   autoload :ChecksumRegistry, "omnizip/checksum_registry"
   autoload :FilterRegistry, "omnizip/filter_registry"
+  autoload :DictionarySizeLimit, "omnizip/dictionary_size_limit"
 
   autoload :Filter, "omnizip/filter"
   autoload :FilterPipeline, "omnizip/filter_pipeline"
