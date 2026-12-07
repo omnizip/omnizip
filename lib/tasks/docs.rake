@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 # Documentation pipeline — NO Jekyll. AsciiDoc sources (readme-docs/ and
-# docs/) are rendered to static HTML by Coradoc (coradoc-html's Static
+# docs/) are rendered to static HTML by Ceradoc (ceradoc-html's Static
 # converter: TOC, HTML5 layout, templates). Output lands in docs/site/.
 #
 #   rake docs:build   — render all .adoc pages into docs/site/
 #   rake docs:index   — regenerate docs/site/index.html only
 #   rake docs:links   — lychee link check over the built site
 #
-# Coradoc is a transformation library, not an SSG; this task is the thin
+# Ceradoc is a transformation library, not an SSG; this task is the thin
 # multi-page orchestrator (page walk + nav index) per its architecture
 # decision (FEATURE-template-renderer: emitters live downstream).
 
@@ -40,8 +40,8 @@ DOCS_PAGES = %w[
 DOCS_SITE = File.expand_path("docs/site", "#{__dir__}/../..")
 
 def docs_render_page(src, dest, title)
-  require "coridoc/asciidoc" # registers the :asciidoc parse format
-  require "coridoc/html"
+  require "ceradoc/asciidoc" # registers the :asciidoc parse format
+  require "ceradoc/html"
 
   html =
     if src.end_with?(".md")
@@ -53,8 +53,8 @@ def docs_render_page(src, dest, title)
         <body><pre>#{File.read(src).gsub(/[<>&]/, '&' => '&amp;', '<' => '&lt;', '>' => '&gt;')}</pre></body></html>
       HTML
     else
-      doc = Coridoc.parse(File.read(src), format: :asciidoc)
-      Coridoc::Html::Static.convert(
+      doc = Ceradoc.parse(File.read(src), format: :asciidoc)
+      Ceradoc::Html::Static.convert(
         doc,
         include_toc: true,
         toc_levels: 2,

@@ -50,7 +50,7 @@ Gem::Specification.new do |spec|
   # attribute type is unregistered and `default:` lambdas are evaluated
   # against the class, so ConversionOptions and ParallelOptions both fail
   # to build. Floored at the latest patch of the line.
-  spec.add_dependency "lutaml-model", "~> 0.8.211"
+  spec.add_dependency "lutaml-model", "~> 0.8.213"
   spec.add_dependency "marcel", "~> 2.1.0"
   spec.add_dependency "rexml", "~> 3.4.5"
 end

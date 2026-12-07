@@ -28,7 +28,6 @@ gem "thor"
 gem "fractor"
 
 # Documentation pipeline (rake docs:build) lives in its own bundle —
-# gemfiles/docs.gemfile. The renderer coridoc-html (the renamed
-# coradoc-html) pins marcel ~> 1.0, which cannot share a bundle with the
-# gem's marcel floor, so the docs toolchain is deliberately kept out of
-# this Gemfile.
+# gemfiles/docs.gemfile. The renderer ceradoc-html pins marcel ~> 1.0,
+# which cannot share a bundle with the gem's marcel floor, so the docs
+# toolchain is deliberately kept out of this Gemfile.
