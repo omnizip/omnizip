@@ -1,19 +1,30 @@
 # Bundle for the documentation pipeline only (rake docs:build / docs:links).
 #
-# The docs toolchain cannot share the gem's bundle: coridoc-html (the
-# renamed coradoc-html) pins marcel ~> 1.0, while the gem floors marcel
-# at the 2.x line. This bundle deliberately does NOT `gemspec` — the
-# renderer (lib/tasks/docs.rake) needs only coridoc; the Rakefile's
-# loading of the task files needs rake/rspec/rubocop present.
+# The docs toolchain cannot share the gem's bundle: ceradoc-html pins
+# marcel ~> 1.0, while the gem floors marcel at the 2.x line. This bundle
+# deliberately does NOT `gemspec` — the renderer (lib/tasks/docs.rake)
+# needs only ceradoc; the Rakefile's loading of the task files needs
+# rake/rspec/rubocop present.
+#
+# ceradoc-html is pinned to a git ref on purpose: the published gems
+# (1.1.24-1.1.27) exclude lib/ceradoc/html/templates/**/*.liquid from
+# spec.files, so the Static converter silently falls back to inspect-string
+# output. Git sources load from the repository, where the templates exist.
+# Revert to released gems once the packaging fix ships (ceradoc issue).
 #
 #   BUNDLE_GEMFILE=gemfiles/docs.gemfile bundle install
 #   BUNDLE_GEMFILE=gemfiles/docs.gemfile bundle exec rake docs:build
 
 source "https://rubygems.org"
 
-gem "coridoc"
-gem "coridoc-adoc"
-gem "coridoc-html"
+ceradoc_git = {
+  git: "https://github.com/ceradoc/ceradoc.git",
+  ref: "376b4726f5d18bee1045cbce0b31c151f792d194", # v1.1.27
+}
+
+gem "ceradoc", glob: "ceradoc/*.gemspec", **ceradoc_git
+gem "ceradoc-adoc", glob: "ceradoc-adoc/*.gemspec", **ceradoc_git
+gem "ceradoc-html", glob: "ceradoc-html/*.gemspec", **ceradoc_git
 
 gem "rake"
 gem "rspec"

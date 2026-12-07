@@ -136,7 +136,7 @@ bundle exec rspec                       # suite
 bundle exec rspec spec/omnizip/algorithms/lzma_spec.rb   # one file
 bundle exec rubocop                     # lint
 rake rust:build                         # vendor the Rust cdylib locally
-rake docs:build                         # render docs/site via Coradoc
+rake docs:build                         # render docs/site via Ceradoc
 rake docs:links                         # lychee link check
 ....
 

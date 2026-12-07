@@ -34,7 +34,7 @@ jobs:
           ruby-version: '3.4'
           bundler-cache: true
 
-      - name: Build site (Coridoc, no Jekyll)
+      - name: Build site (Ceradoc, no Jekyll)
         env:
           BUNDLE_GEMFILE: gemfiles/docs.gemfile
         run: bundle exec rake docs:build
