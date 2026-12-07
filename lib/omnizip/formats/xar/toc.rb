@@ -152,7 +152,7 @@ module Omnizip
 
           # Add creation time
           ctime_elem = toc_element.add_element("creation-time")
-          ctime_elem.add_text(@creation_time.to_f.to_s)
+          ctime_elem.add_text(timestamp_text(@creation_time))
 
           # Add checksum info
           checksum_elem = toc_element.add_element("checksum")
@@ -170,24 +170,26 @@ module Omnizip
 
         # Generate XML string
         #
+        # Compact output is REQUIRED for interop: Apple's xar takes
+        # element text verbatim, so indentation inside <name> would
+        # become part of the entry name.
+        #
         # @return [String] XML string
         def to_xml_string
           output = +""
           doc = to_xml
-          doc.write(output: output, indent: 2)
+          doc.write(output: output)
           output
         end
 
         # Compress TOC XML
         #
-        # @return [String] GZIP-compressed XML
+        # XAR's TOC is a zlib stream (RFC 1950, 0x78xx header), not
+        # raw deflate — Apple's xar rejects raw deflate.
+        #
+        # @return [String] zlib-compressed XML
         def compress
-          xml = to_xml_string
-
-          zlib = Zlib::Deflate.new(Zlib::DEFAULT_COMPRESSION, -Zlib::MAX_WBITS)
-          result = zlib.deflate(xml, Zlib::FINISH)
-          zlib.close
-          result
+          Zlib::Deflate.deflate(to_xml_string, Zlib::DEFAULT_COMPRESSION)
         end
 
         # Get uncompressed size
@@ -306,6 +308,10 @@ module Omnizip
                 extracted_sum.attributes["style"]
             end
           end
+
+          # Some writers (omnizip-rs among them) put the size only in
+          # <data><size>; the top-level <size> is optional in XAR.
+          options[:size] ||= options[:data_size]
 
           # Link info
           if (link = elem.elements["link"])
@@ -548,7 +554,16 @@ parent_path = nil)
         # @param time [Time] Time value
         def add_timestamp(parent, name, time)
           elem = parent.add_element(name)
-          elem.add_text(time.to_f.to_s)
+          elem.add_text(timestamp_text(time))
+        end
+
+        # XAR timestamps are ISO 8601 (Apple's xar reads them with
+        # strptime; a float is silently parsed as the epoch).
+        #
+        # @param time [Time, Numeric] Time value
+        # @return [String] ISO 8601 timestamp
+        def timestamp_text(time)
+          Time.at(time.to_f).utc.iso8601
         end
 
         # Add checksum element

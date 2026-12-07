@@ -103,8 +103,10 @@ RSpec.describe Omnizip::Formats::Xar::Header do
 
       expect(bytes.bytesize).to eq(28)
       expect(bytes[0, 4].unpack1("N")).to eq(0x78617221)  # magic
-      expect(bytes[4, 2].unpack1("v")).to eq(28)          # header size
-      expect(bytes[6, 2].unpack1("v")).to eq(1)           # version
+      expect(bytes[4, 2].unpack1("n")).to eq(28)          # header size (BE)
+      expect(bytes[6, 2].unpack1("n")).to eq(1)           # version (BE)
+      expect(bytes[8, 8].unpack1("Q>")).to eq(454)        # TOC compressed
+      expect(bytes[16, 8].unpack1("Q>")).to eq(1136)      # TOC uncompressed
     end
   end
 

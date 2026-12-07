@@ -39,7 +39,35 @@ RSpec.describe Omnizip::Cli do
     end
   end
 
+  it "creates a store-only .pkg from archive create --xar-compression store" do
+    require "zlib"
+
+    Dir.mktmpdir("omnizip-cli") do |dir|
+      input = File.join(dir, "Distribution")
+      File.binwrite(input, "distribution payload\n" * 50)
+      out = File.join(dir, "installer.pkg")
+
+      described_class.start(
+        ["archive", "create", out, input, "--xar-compression", "store"],
+      )
+
+      bytes = File.binread(out)
+      expect(bytes[0, 4]).to eq("xar!")
+      header_size = bytes[4, 2].unpack1("n")
+      toc = Zlib::Inflate.inflate(bytes[header_size, bytes[8, 8].unpack1("Q>")])
+      expect(toc).to match(/application\/octet-stream/)
+      expect(toc).not_to include("application/x-gzip")
+      expect(Omnizip::Formats::Xar.list(out).map(&:name)).to eq(["Distribution"])
+    end
+  end
+
   describe "help flags on subcommands" do
+    it "documents --xar-compression on archive create" do
+      expect do
+        described_class.start(["archive", "create", "--help"])
+      end.to output(/--xar-compression/).to_stdout
+    end
+
     {
       ["--help"] => "Commands",
       ["help"] => "Commands",

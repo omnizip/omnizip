@@ -130,6 +130,16 @@ Omnizip::Formats::Xar.create('archive.xar',
 ) do |xar|
   xar.add_tree('/path/to/directory')
 end
+
+# Store-only archive for a macOS .pkg: every entry is
+# application/octet-stream, never zlib-compressed at the XAR level.
+Omnizip::Formats::Xar.create('installer.pkg', compression: :store) do |xar|
+  xar.add_file('Distribution')
+  xar.add_file('PackageInfo')
+  xar.add_file('Bom')
+  xar.add_file('Payload')
+  xar.add_directory('Scripts')
+end
 ```
 
 ### Reading Archives

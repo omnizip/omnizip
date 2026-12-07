@@ -3,6 +3,7 @@
 require "spec_helper"
 require "tempfile"
 require "fileutils"
+require "zlib"
 
 RSpec.describe "Archive Commands" do
   let(:test_dir) { Dir.mktmpdir }
@@ -11,6 +12,13 @@ RSpec.describe "Archive Commands" do
 
   after do
     FileUtils.rm_rf(test_dir)
+  end
+
+  def toc_xml(path)
+    bytes = File.binread(path)
+    header_size = bytes[4, 2].unpack1("n")
+    compressed_size = bytes[8, 8].unpack1("Q>")
+    Zlib::Inflate.inflate(bytes[header_size, compressed_size])
   end
 
   describe Omnizip::Commands::ArchiveExtractCommand do
@@ -121,6 +129,33 @@ RSpec.describe "Archive Commands" do
         expect(names).to include("testdir/")
         expect(names).to include("testdir/file1.txt")
         expect(names).to include("testdir/file2.txt")
+      end
+    end
+
+    context "with a XAR/.pkg output" do
+      let(:archive_path) { File.join(test_dir, "installer.pkg") }
+      let(:distribution) { File.join(test_dir, "Distribution") }
+
+      before do
+        File.binwrite(distribution, "distribution payload\n" * 50)
+      end
+
+      it "creates a store-only XAR with --xar-compression store" do
+        cmd = described_class.new(xar_compression: "store")
+        cmd.run(archive_path, distribution)
+
+        expect(File.binread(archive_path, 4)).to eq("xar!")
+        toc = toc_xml(archive_path)
+        expect(toc).to match(/application\/octet-stream/)
+        expect(toc).not_to include("application/x-gzip")
+        expect(Omnizip::Formats::Xar.list(archive_path).map(&:name))
+          .to eq(["Distribution"])
+      end
+
+      it "defaults to gzip XAR entries" do
+        described_class.new.run(archive_path, distribution)
+
+        expect(toc_xml(archive_path)).to include("application/x-gzip")
       end
     end
 

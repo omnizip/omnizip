@@ -36,6 +36,24 @@ module Omnizip
           mod.attach_function :ozip_arch_read_entry,
                               %i[pointer size_t pointer], :pointer
           mod.attach_function :ozip_arch_close, [:pointer], :void
+          # Additive XAR-writer symbols (store-only .pkg support): an
+          # older cdylib lacks them, and attach_function raises
+          # FFI::NotFoundError — swallowed here so the library still
+          # loads and #supports_xar_writer? answers false.
+          begin
+            mod.attach_function :ozip_xar_writer_new, [:int], :pointer
+            mod.attach_function :ozip_xar_writer_add_file,
+                                %i[pointer string buffer_in size_t], :int
+            mod.attach_function :ozip_xar_writer_add_directory,
+                                %i[pointer string], :int
+            mod.attach_function :ozip_xar_writer_add_symlink,
+                                %i[pointer string string], :int
+            mod.attach_function :ozip_xar_writer_finish,
+                                %i[pointer pointer], :pointer
+            mod.attach_function :ozip_xar_writer_close, [:pointer], :void
+          rescue ::FFI::NotFoundError
+            nil
+          end
           mod
         end
 
@@ -120,6 +138,51 @@ module Omnizip
 
         def arch_close(handle)
           mod.ozip_arch_close(handle)
+        end
+
+        # ---- XAR writer surface (store-only .pkg support) ----
+        #
+        # The symbols are attached conditionally above, so an older
+        # cdylib answers false and callers fall back to the Ruby
+        # writer — never to a silently compressed archive.
+        def supports_xar_writer?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_xar_writer_new)
+        end
+
+        def xar_writer_new(store_only)
+          ptr = mod.ozip_xar_writer_new(store_only ? 1 : 0)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def xar_writer_add_file(handle, name, data)
+          rc = mod.ozip_xar_writer_add_file(handle, name, data, data.bytesize)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def xar_writer_add_directory(handle, name)
+          rc = mod.ozip_xar_writer_add_directory(handle, name)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def xar_writer_add_symlink(handle, name, target)
+          rc = mod.ozip_xar_writer_add_symlink(handle, name, target)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        # Serialize and free the Rust-side writer (finish consumes it).
+        def xar_writer_finish(handle)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_xar_writer_finish(handle, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def xar_writer_close(handle)
+          mod.ozip_xar_writer_close(handle)
         end
       end
     end

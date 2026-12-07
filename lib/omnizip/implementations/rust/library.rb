@@ -61,6 +61,16 @@ module Omnizip
             CODECS.any? { |c| name == c || name.start_with?("#{c}:") }
           end
 
+          # Whether the loaded cdylib can write XAR archives with the
+          # store-only flag (the .pkg path). Feature-detected by the
+          # `ozip_xar_writer_new` symbol, not by the version string:
+          # the symbols first ship in the omnizip-rs release after
+          # 0.21.117, and a development build still reports its
+          # pre-release version. false when no cdylib loaded.
+          def supports_xar_store?
+            instance&.supports_xar_writer? || false
+          end
+
           # Drop the cached binding so resolution reruns (test seam:
           # specs exercising fallback/absence paths need a clean
           # slate; production never calls this).

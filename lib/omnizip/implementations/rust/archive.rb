@@ -55,6 +55,50 @@ module Omnizip
         ensure
           archive&.close
         end
+
+        # One entry staged for {.write_xar}: regular file (+data+),
+        # directory, or symlink (+target+).
+        XarEntry = Struct.new(:name, :kind, :data, :target, keyword_init: true)
+
+        # Serialize a store-only XAR through the cdylib writer handle.
+        # Raises LibraryMissing when no cdylib is loaded or it predates
+        # the writer symbols, so callers fall back to the pure-Ruby
+        # writer instead of silently producing a compressed archive.
+        #
+        # @param entries [Array<XarEntry>]
+        # @param store_only [Boolean] XAR entries stored (octet-stream)
+        # @return [String] archive bytes
+        def self.write_xar(entries, store_only: true)
+          lib = Library.instance
+          raise LibraryMissing, "omnizip-ffi cdylib not loaded" unless lib
+
+          unless lib.supports_xar_writer?
+            raise LibraryMissing,
+                  "cdylib has no XAR writer (ozip_xar_writer_new missing)"
+          end
+
+          handle = lib.xar_writer_new(store_only)
+          begin
+            entries.each do |entry|
+              case entry.kind
+              when :file
+                lib.xar_writer_add_file(handle, entry.name, entry.data || "")
+              when :directory
+                lib.xar_writer_add_directory(handle, entry.name)
+              when :symlink
+                lib.xar_writer_add_symlink(handle, entry.name, entry.target)
+              else
+                raise Error, "unknown XAR entry kind #{entry.kind.inspect}"
+              end
+            end
+          rescue StandardError
+            # Abort before finish so the Rust-side writer is freed.
+            lib.xar_writer_close(handle)
+            raise
+          end
+          # finish consumes (and frees) the Rust-side handle.
+          lib.xar_writer_finish(handle)
+        end
       end
     end
   end

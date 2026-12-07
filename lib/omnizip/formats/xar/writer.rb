@@ -39,10 +39,16 @@ module Omnizip
         #
         # @param output_path [String] Path to output file
         # @param options [Hash] Archive options
-        # @option options [String] :compression Compression algorithm (gzip, bzip2, lzma, xz, none)
+        # @option options [String, Symbol] :compression Compression algorithm (gzip, bzip2, lzma, xz, none, store)
         # @option options [Integer] :compression_level Compression level (1-9)
         # @option options [String] :toc_checksum TOC checksum algorithm (sha1, md5, sha256)
         # @option options [String] :file_checksum File checksum algorithm (sha1, md5, sha256)
+        #
+        # +compression: :store+ (or +"store"+) stores every entry
+        # verbatim and marks it +application/octet-stream+ in the TOC —
+        # the encoding macOS .pkg installers require for top-level
+        # entries. +compression: "none"+ also stores the bytes but
+        # omits the encoding element.
         def initialize(output_path, options = {})
           @output_path = output_path
           @options = {
@@ -51,6 +57,13 @@ module Omnizip
             toc_checksum: DEFAULT_TOC_CHECKSUM,
             file_checksum: DEFAULT_FILE_CHECKSUM,
           }.merge(options)
+          # Accept the STORE vocabulary in either spelling (the RAR
+          # writer's +:store+ is the cross-format name), and normalize
+          # the checksum names so Symbols work too.
+          @options[:compression] =
+            (@options[:compression] || DEFAULT_COMPRESSION).to_s.downcase
+          @options[:toc_checksum] = @options[:toc_checksum].to_s.downcase
+          @options[:file_checksum] = @options[:file_checksum].to_s.downcase
 
           @entries = []
           @heap_data = +""
@@ -215,8 +228,12 @@ module Omnizip
             )
             file.write("\x00" * header.header_size)
 
-            # Build TOC with heap offsets
+            # Build TOC with heap offsets. The TOC-checksum descriptor
+            # must be in the XML BEFORE it is serialized: libxar/Apple
+            # xar reads <size> from the TOC itself, not the header.
             toc = build_toc
+            toc.checksum_offset = 0
+            toc.checksum_size = CHECKSUM_SIZES[@options[:toc_checksum]] || 0
 
             # Write compressed TOC
             compressed_toc = toc.compress
@@ -228,11 +245,6 @@ module Omnizip
             toc_checksum_data = compute_checksum(compressed_toc,
                                                  @options[:toc_checksum])
             file.write(toc_checksum_data)
-            toc_checksum_size = toc_checksum_data.bytesize
-
-            # Update TOC checksum info
-            toc.checksum_offset = 0
-            toc.checksum_size = toc_checksum_size
 
             # Write heap data
             file.pos
@@ -317,6 +329,8 @@ module Omnizip
             compress_lzma(data)
           when COMPRESSION_XZ
             compress_xz(data)
+          when COMPRESSION_NONE, COMPRESSION_STORE
+            data
           else
             data
           end
@@ -324,14 +338,15 @@ module Omnizip
 
         # Compress with gzip
         #
+        # XAR's "application/x-gzip" heap encoding is a zlib stream
+        # (RFC 1950, 0x78xx header) — Apple's xar rejects raw deflate,
+        # so the default Zlib wrapper is deliberate.
+        #
         # @param data [String] Uncompressed data
-        # @return [String] Gzip compressed data
+        # @return [String] zlib-wrapped compressed data
         def compress_gzip(data)
           level = @options[:compression_level] || DEFAULT_COMPRESSION_LEVEL
-          zlib = Zlib::Deflate.new(level, -Zlib::MAX_WBITS)
-          result = zlib.deflate(data, Zlib::FINISH)
-          zlib.close
-          result
+          Zlib::Deflate.deflate(data, level)
         end
 
         # Compress with bzip2
