@@ -37,13 +37,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The docs toolchain is its own bundle (gemfiles/docs.gemfile): the
+      # renderer coridoc-html pins marcel ~> 1.0 and cannot share the gem's
+      # bundle. Point both the bundle install (bundler-cache) and the build
+      # at it.
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
+        env:
+          BUNDLE_GEMFILE: gemfiles/docs.gemfile
         with:
           ruby-version: '3.4'
           bundler-cache: true
 
-      - name: Build with Coradoc
+      - name: Build with Coridoc
+        env:
+          BUNDLE_GEMFILE: gemfiles/docs.gemfile
         run: bundle exec rake docs:build
 
       - name: Upload artifact

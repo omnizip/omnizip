@@ -69,5 +69,8 @@ CLAUDE.md
 TODO*
 BUGREPORT-*
 
-# Coradoc docs build output
+# Docs build output (the coridoc pipeline in gemfiles/docs.gemfile) and
+# that dedicated bundle's lockfile — lockfiles are never committed here;
+# CI resolves fresh
 docs/site/
+gemfiles/docs.gemfile.lock

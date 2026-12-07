@@ -40,8 +40,8 @@ DOCS_PAGES = %w[
 DOCS_SITE = File.expand_path("docs/site", "#{__dir__}/../..")
 
 def docs_render_page(src, dest, title)
-  require "coradoc/asciidoc" # registers the :asciidoc parse format
-  require "coradoc/html"
+  require "coridoc/asciidoc" # registers the :asciidoc parse format
+  require "coridoc/html"
 
   html =
     if src.end_with?(".md")
@@ -53,8 +53,8 @@ def docs_render_page(src, dest, title)
         <body><pre>#{File.read(src).gsub(/[<>&]/, '&' => '&amp;', '<' => '&lt;', '>' => '&gt;')}</pre></body></html>
       HTML
     else
-      doc = Coradoc.parse(File.read(src), format: :asciidoc)
-      Coradoc::Html::Static.convert(
+      doc = Coridoc.parse(File.read(src), format: :asciidoc)
+      Coridoc::Html::Static.convert(
         doc,
         include_toc: true,
         toc_levels: 2,
