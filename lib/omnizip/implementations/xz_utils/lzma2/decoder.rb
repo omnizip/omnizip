@@ -49,7 +49,11 @@ module Omnizip
             if @raw_mode
               # In raw_mode (XZ format), property byte is provided by caller
               # Only dict_size comes from the XZ filter properties
-              @dict_size = options[:dict_size] || (8 * 1024 * 1024)
+              @dict_size = Omnizip::DictionarySizeLimit.validate!(
+                options[:dict_size] || (8 * 1024 * 1024),
+                format: "LZMA2 stream",
+                maximum: DICT_SIZE_MAX,
+              )
               @properties = Omnizip::Algorithms::LZMA2::Properties.new(@dict_size)
             else
               read_property_byte
@@ -140,7 +144,11 @@ module Omnizip
             raise Omnizip::FormatError, "Invalid LZMA2 header" if prop_byte.nil?
 
             @properties = Omnizip::Algorithms::LZMA2::Properties.from_byte(prop_byte)
-            @dict_size = @properties.actual_dict_size
+            @dict_size = Omnizip::DictionarySizeLimit.validate!(
+              @properties.actual_dict_size,
+              format: "LZMA2 stream",
+              maximum: DICT_SIZE_MAX,
+            )
           end
 
           # Read control byte

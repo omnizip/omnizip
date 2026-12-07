@@ -74,9 +74,16 @@ module Omnizip
     class XzUtilsDecoder
       include LZMA::Constants
 
-      # Maximum dictionary size to prevent memory exhaustion
-      # 64MB is a reasonable practical limit
-      MAX_DICT_SIZE = 64 * 1024 * 1024
+      # Format ceiling for a declared dictionary size. The LZMA header
+      # carries the size in a 32-bit field, and LZMA2 property 40 decodes
+      # to UINT32_MAX in XZ Utils. A stream's declaration is honored up to
+      # this maximum; OMNIZIP_MAX_DICT_SIZE can lower it.
+      MAX_DICT_SIZE = 0xFFFFFFFF
+
+      # The sliding window starts this small and grows with the data
+      # written, up to the declared dictionary size. A 256 MiB declaration
+      # on a short stream therefore never allocates 256 MiB.
+      INITIAL_WINDOW_SIZE = 64 * 1024
 
       # Alias for nested classes for easier access
       BitModel = LZMA::BitModel
@@ -95,11 +102,11 @@ module Omnizip
       LZ_DICT_INIT_POS = 2 * LZ_DICT_REPEAT_MAX # = 576
 
       # Map a monotonic position to a circular buffer index.
-      # Buffer layout: [LZ_DICT_INIT_POS zero bytes] + [dict_size circular region]
+      # Buffer layout: [LZ_DICT_INIT_POS zero bytes] + [window circular region]
       # @pos grows forever; this maps it to the fixed-size buffer.
       # Matches C++ 7-Zip SDK: dic[dicPos] with dicPos wrapping at dicBufSize.
       def dict_index(pos)
-        LZ_DICT_INIT_POS + ((pos - LZ_DICT_INIT_POS) % @dict_size)
+        LZ_DICT_INIT_POS + ((pos - LZ_DICT_INIT_POS) % @dict_capacity)
       end
 
       # Flush decoded output from the circular dictionary buffer.
@@ -110,9 +117,9 @@ module Omnizip
 
         length = @pos - @flush_pos
 
-        if length > @dict_size
+        if length > @dict_capacity
           raise Omnizip::DecompressionError,
-                "Internal error: flush lag (#{length}) exceeds dict_size (#{@dict_size})"
+                "Internal error: flush lag (#{length}) exceeds window capacity (#{@dict_capacity})"
         end
 
         start_idx = dict_index(@flush_pos)
@@ -169,7 +176,12 @@ module Omnizip
           @lc = options.fetch(:lc)
           @lp = options.fetch(:lp)
           @pb = options.fetch(:pb)
-          @dict_size = [[options.fetch(:dict_size), 1].max, MAX_DICT_SIZE].min
+          declared = DictionarySizeLimit.validate!(
+            options.fetch(:dict_size),
+            format: "LZMA stream",
+            maximum: MAX_DICT_SIZE,
+          )
+          @dict_size = [declared, 1].max
           @uncompressed_size = options.fetch(:uncompressed_size)
         else
           # Standalone LZMA file - read header from input
@@ -241,28 +253,16 @@ check_rc_finished: true)
         # For subsequent chunks, the reset() method handles dictionary reset
         # For the first chunk (when @dict_buf is nil), we need to init it here
         if @dict_buf.nil?
-          @buf_end = LZ_DICT_INIT_POS + @dict_size
-          buf_size = @buf_end
-          @dict_buf = ("\0" * buf_size).b
           @pos = LZ_DICT_INIT_POS
           @dict_pos = LZ_DICT_INIT_POS # Circular buffer write position (tracks @pos)
           @dict_full = 0
           @has_wrapped = false
+          init_window
 
           # Add preloaded data to dictionary (from LZMA2 uncompressed chunks)
           # This must be done before decoding so matches can reference this data
           if @preloaded_data && !@preloaded_data.empty?
-            idx = @dict_pos
-            buf_end = @buf_end
-            @preloaded_data.each_byte do |byte|
-              @dict_buf.setbyte(idx, byte)
-              @pos += 1
-              idx += 1
-              idx = LZ_DICT_INIT_POS if idx >= buf_end
-            end
-            @dict_pos = idx
-            # Update dict_full to reflect preloaded data
-            @dict_full = @pos - LZ_DICT_INIT_POS
+            add_to_dictionary(@preloaded_data)
             @preloaded_data = nil # Clear after loading
           end
         end
@@ -323,7 +323,7 @@ check_rc_finished: true)
 
           # Circular buffer: flush output before it can be overwritten.
           # LZMA matches are at most 273 bytes, so flush when within 273 of wrapping.
-          if @pos - @flush_pos > @dict_size - 273
+          if @pos - @flush_pos > @dict_capacity - 273
             flush_circular_output(output)
           end
 
@@ -538,11 +538,11 @@ check_rc_finished: true)
         unless preserve_dict
           # Reinitialize dictionary buffer
           # XZ Utils allocates a new buffer for each dictionary reset
-          @dict_buf = ("\0" * (@dict_size + LZ_DICT_INIT_POS)).b
           @pos = LZ_DICT_INIT_POS
           @dict_pos = LZ_DICT_INIT_POS
           @dict_full = 0
           @has_wrapped = false
+          init_window
         end
 
         nil
@@ -705,6 +705,8 @@ check_rc_finished: true)
       # @param data [String] Uncompressed data to add to dictionary
       # @return [void]
       def add_to_dictionary(data)
+        ensure_window_capacity(data.bytesize)
+
         idx = @dict_pos
         buf_end = @buf_end
         data.each_byte do |byte|
@@ -715,19 +717,67 @@ check_rc_finished: true)
         end
         @dict_pos = idx
 
-        # Update dict_full to reflect new data
-        unless @has_wrapped
-          @dict_full = @pos - LZ_DICT_INIT_POS
-          if @dict_full >= @dict_size
-            @has_wrapped = true
-            @dict_full = @dict_size
-          end
-        end
+        advance_dict_full
       end
 
-      # No-op: circular buffer has fixed size, no compaction needed.
+      # No-op: the window is a fixed-layout circular buffer, no compaction needed.
       # Kept for API compatibility — LZMA2 decoder calls this between chunks.
       def compact_buffer; end
+
+      # Allocate the sliding window at its initial capacity.
+      #
+      # The window is a circular region of at most the declared dictionary
+      # size, preceded by LZ_DICT_INIT_POS zero bytes so that a reference
+      # before the first decoded byte reads zeros instead of raising.
+      def init_window
+        @dict_capacity = [INITIAL_WINDOW_SIZE, @dict_size].min
+        @window_full = @dict_capacity >= @dict_size
+        @buf_end = LZ_DICT_INIT_POS + @dict_capacity
+        @dict_buf = ("\0" * @buf_end).b
+      end
+
+      # Grow the window so `length` more bytes fit without wrapping.
+      #
+      # Growth doubles the circular region up to the declared dictionary
+      # size. It only happens while the window has never wrapped, so every
+      # position already written keeps its index: positions below the old
+      # capacity map identically under the new one.
+      def ensure_window_capacity(length)
+        return if @window_full
+
+        needed = @pos + length - LZ_DICT_INIT_POS
+        return if needed <= @dict_capacity
+
+        capacity = @dict_capacity
+        capacity *= 2 while capacity < needed
+        capacity = @dict_size if capacity > @dict_size
+
+        @dict_buf << ("\0" * (capacity - @dict_capacity))
+        @dict_capacity = capacity
+        @buf_end = LZ_DICT_INIT_POS + capacity
+        @window_full = capacity >= @dict_size
+
+        # When the previous write filled the window to its last slot, the
+        # write head already wrapped to the start. No byte has been evicted
+        # yet — every retained byte still sits in write order — so reopen
+        # the window at its old end instead of overwriting slot 0.
+        @dict_pos = @pos
+      end
+
+      # Track how many bytes a back-reference can reach.
+      #
+      # @dict_full counts the bytes the window retains, never the total
+      # decoded: once the window wraps it holds exactly its capacity, so a
+      # distance beyond it is rejected instead of reading overwritten data.
+      def advance_dict_full
+        return if @has_wrapped
+
+        @dict_full = @pos - LZ_DICT_INIT_POS
+        return if @dict_full < @dict_capacity
+
+        @dict_full = @dict_capacity
+        @has_wrapped = true if @window_full
+      end
 
       # Set uncompressed size for chunked decoding
       #
@@ -773,8 +823,12 @@ check_rc_finished: true)
           @dict_size |= (byte << (i * 8))
         end
 
-        # Clamp dict_size to prevent memory exhaustion
-        @dict_size = [[@dict_size, 1].max, MAX_DICT_SIZE].min
+        # Honor the declared dictionary size up to the format maximum and
+        # any configured protective ceiling.
+        declared = DictionarySizeLimit.validate!(
+          @dict_size, format: "LZMA stream", maximum: MAX_DICT_SIZE
+        )
+        @dict_size = [declared, 1].max
 
         # Uncompressed size (8 bytes, little-endian)
         @uncompressed_size = 0
@@ -910,22 +964,14 @@ check_rc_finished: true)
 
         # Write to dictionary buffer at current position
         # XZ Utils dict_put pattern: dict->buf[dict->pos++] = byte;
+        ensure_window_capacity(1)
         @dict_buf.setbyte(@dict_pos, byte)
         @pos += 1
         @dict_pos += 1
         @dict_pos = LZ_DICT_INIT_POS if @dict_pos >= @buf_end
 
-        # Update dict_full (XZ Utils pattern)
-        # When dict_full reaches dict_size, the dictionary is full
-        # After that, dict_full stays at dict_size and has_wrapped = true
-        unless @has_wrapped
-          @dict_full = @pos - LZ_DICT_INIT_POS
-          # Check if we've reached the maximum dictionary size
-          if @dict_full >= @dict_size
-            @has_wrapped = true
-            @dict_full = @dict_size
-          end
-        end
+        # Update how many bytes back-references may reach
+        advance_dict_full
 
         # Track bytes decoded in this chunk (for match length limiting)
         # IMPORTANT: Always increment this, even after dictionary wraps!
@@ -1028,13 +1074,12 @@ check_rc_finished: true)
           end
         end
 
-        # Validate distance: ensure we have enough bytes in the buffer.
-        # In this linear buffer model, @pos grows unbounded across chunks while
-        # @dict_full is clamped at @dict_size. Use actual bytes written for validation.
-        actual_bytes_written = @pos - LZ_DICT_INIT_POS
-        unless actual_bytes_written > rep0
+        # Validate distance against the bytes the window still retains.
+        # The total decoded keeps growing after the window wraps; only
+        # @dict_full says whether the referenced data survived.
+        unless @dict_full > rep0
           raise Omnizip::DecompressionError,
-                "Invalid distance: #{rep0} (bytes_written: #{actual_bytes_written})"
+                "Invalid distance: #{rep0} (dictionary holds #{@dict_full} bytes)"
         end
 
         # IMPORTANT: Limit match length to not exceed uncompressed_size
@@ -1060,7 +1105,7 @@ check_rc_finished: true)
         # Our @pos includes the LZ_DICT_INIT_POS offset, so we use @dict_full for calculations
         #
         # dict->size in XZ Utils = dict_size + 2 * LZ_DICT_REPEAT_MAX
-        # Our dict_buf size = @dict_size + LZ_DICT_INIT_POS = @dict_size + 2 * LZ_DICT_REPEAT_MAX
+        # Our window size = @dict_capacity + LZ_DICT_INIT_POS = @dict_capacity + 2 * LZ_DICT_REPEAT_MAX
         # Linear buffer: use @pos directly for back reference
         # @pos always points to the next write position, so @pos - rep0 - 1
         # gives the correct source position for the match copy
@@ -1068,6 +1113,7 @@ check_rc_finished: true)
 
         # Copy bytes from dictionary and extend buffer as needed
         # XZ Utils dict_repeat pattern: dict->buf[dict->pos++] = dict->buf[back++]
+        ensure_window_capacity(length)
         src_idx = dict_index(buffer_back)
         dst_idx = @dict_pos
         buf_end = @buf_end
@@ -1085,17 +1131,8 @@ check_rc_finished: true)
         @state.update_match
         @pos += length
 
-        # Update dict_full (XZ Utils pattern)
-        # When dict_full reaches dict_size, the dictionary is full
-        # After that, dict_full stays at dict_size and has_wrapped = true
-        unless @has_wrapped
-          @dict_full = @pos - LZ_DICT_INIT_POS
-          # Check if we've reached the maximum dictionary size
-          if @dict_full >= @dict_size
-            @has_wrapped = true
-            @dict_full = @dict_size
-          end
-        end
+        # Update how many bytes back-references may reach
+        advance_dict_full
 
         # Track bytes decoded in this chunk (for match length limiting)
         # IMPORTANT: Increment by length for match copies (multiple bytes at once)
@@ -1196,12 +1233,11 @@ check_rc_finished: true)
         # XZ Utils stores distances without +1 offset
         distance = @rep0
 
-        # Validate distance: ensure we have enough bytes in the buffer.
-        # In this linear buffer model, @pos grows unbounded across chunks while
-        # @dict_full is clamped at @dict_size. Use actual bytes written for validation.
-        actual_bytes_written = @pos - LZ_DICT_INIT_POS
-        unless actual_bytes_written > distance
-          raise Omnizip::DecompressionError, "Invalid rep distance: #{distance} (bytes_written: #{actual_bytes_written})"
+        # Validate distance against the bytes the window still retains.
+        # The total decoded keeps growing after the window wraps; only
+        # @dict_full says whether the referenced data survived.
+        unless @dict_full > distance
+          raise Omnizip::DecompressionError, "Invalid rep distance: #{distance} (dictionary holds #{@dict_full} bytes)"
         end
 
         # IMPORTANT: Limit match length to not exceed uncompressed_size
@@ -1225,12 +1261,13 @@ check_rc_finished: true)
         # Our @pos includes the LZ_DICT_INIT_POS offset, so we use @dict_full for calculations
         #
         # dict->size in XZ Utils = dict_size + 2 * LZ_DICT_REPEAT_MAX
-        # Our dict_buf size = @dict_size + LZ_DICT_INIT_POS = @dict_size + 2 * LZ_DICT_REPEAT_MAX
+        # Our window size = @dict_capacity + LZ_DICT_INIT_POS = @dict_capacity + 2 * LZ_DICT_REPEAT_MAX
         # Linear buffer: use @pos directly for back reference
         buffer_back = @pos - distance - 1
 
         # Copy bytes from dictionary
         # XZ Utils dict_repeat pattern: dict->buf[dict->pos++] = dict->buf[back++]
+        ensure_window_capacity(length)
         src_idx = dict_index(buffer_back)
         dst_idx = @dict_pos
         buf_end = @buf_end
@@ -1247,17 +1284,8 @@ check_rc_finished: true)
         # Update position
         @pos += length
 
-        # Update dict_full (XZ Utils pattern)
-        # When dict_full reaches dict_size, the dictionary is full
-        # After that, dict_full stays at dict_size and has_wrapped = true
-        unless @has_wrapped
-          @dict_full = @pos - LZ_DICT_INIT_POS
-          # Check if we've reached the maximum dictionary size
-          if @dict_full >= @dict_size
-            @has_wrapped = true
-            @dict_full = @dict_size
-          end
-        end
+        # Update how many bytes back-references may reach
+        advance_dict_full
 
         # Track bytes decoded in this chunk (for match length limiting)
         # IMPORTANT: Increment by length for match copies (multiple bytes at once)
