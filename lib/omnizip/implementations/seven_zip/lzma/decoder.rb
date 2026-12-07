@@ -32,9 +32,15 @@ module Omnizip
         class Decoder
           include Omnizip::Algorithms::LZMA::Constants
 
-          # Maximum dictionary size to prevent memory exhaustion
-          # 64MB is a reasonable practical limit
-          MAX_DICT_SIZE = 64 * 1024 * 1024
+          # Format ceiling for a declared dictionary size. The LZMA header
+          # carries the size in a 32-bit field; a stream's declaration is
+          # honored up to this maximum, and OMNIZIP_MAX_DICT_SIZE can lower it.
+          MAX_DICT_SIZE = 0xFFFFFFFF
+
+          # The sliding window starts this small and grows with the data
+          # written, up to the declared dictionary size, so a large
+          # declaration on a short stream costs no memory.
+          INITIAL_WINDOW_SIZE = 64 * 1024
 
           attr_reader :lc, :lp, :pb, :dict_size, :uncompressed_size
 
@@ -55,8 +61,9 @@ module Omnizip
               @lc = options[:lc] || 3
               @lp = options[:lp] || 0
               @pb = options[:pb] || 2
-              @dict_size = [[options[:dict_size] || (1 << 16), 1].max,
-                            MAX_DICT_SIZE].min
+              @dict_size = [validated_dict_size(
+                options[:dict_size] || (1 << 16),
+              ), 1].max
               @uncompressed_size = options[:uncompressed_size]
             else
               parse_header
@@ -72,12 +79,7 @@ module Omnizip
           # @return [String, Integer] Decompressed data or bytes written
           def decode_stream(output = nil, preserve_dict: false)
             @output_buffer = []
-            unless preserve_dict && @dictionary
-              @dictionary = Array.new(@dict_size,
-                                      0)
-            end
-            @dict_pos = 0
-            @dict_full = false
+            init_window unless preserve_dict && @window
 
             # Initialize range decoder (7-Zip SDK version)
             @range_decoder = RangeDecoder.new(@input)
@@ -111,11 +113,7 @@ module Omnizip
             @lp = new_lp if new_lp
             @pb = new_pb if new_pb
 
-            unless preserve_dict
-              @dictionary = Array.new(@dict_size, 0)
-              @dict_pos = 0
-              @dict_full = false
-            end
+            init_window unless preserve_dict
 
             init_decoder
           end
@@ -153,8 +151,9 @@ module Omnizip
               @dict_size |= (byte << (i * 8))
             end
 
-            # Clamp dict_size to prevent memory exhaustion
-            @dict_size = [[@dict_size, 1].max, MAX_DICT_SIZE].min
+            # Honor the declared dictionary size up to the format maximum
+            # and any configured protective ceiling.
+            @dict_size = [validated_dict_size(@dict_size), 1].max
 
             @uncompressed_size = 0
             8.times do |i|
@@ -243,7 +242,7 @@ module Omnizip
 
           # Decode a literal byte
           def decode_literal
-            prev_byte = @dict_pos.positive? ? @dictionary[@dict_pos - 1] : 0
+            prev_byte = previous_byte
 
             # Calculate base_offset using XZ Utils formula (same as encoder)
             # context = (((pos << 8) + prev_byte) & literal_mask)
@@ -328,7 +327,7 @@ module Omnizip
               # Decoder returns distance before +1, so add 1 to get actual distance
               distance += 1
 
-              raise Omnizip::DecompressionError, "Invalid distance: #{distance}" if distance >= @dict_size && @dict_full
+              validate_distance!(distance)
 
               # Update reps
               @reps[3] = @reps[2]
@@ -338,6 +337,7 @@ module Omnizip
             else
               # Repeated match
               len, distance = decode_rep_match(pos_state)
+              validate_distance!(distance)
             end
 
             # Copy from dictionary
@@ -405,21 +405,78 @@ module Omnizip
           # Get byte from dictionary at distance
           # Distance 1 = most recent byte = position dict_pos - 1
           # Distance N = position dict_pos - N
+          #
+          # Reading before the window start yields zeros, as the SDK's
+          # zero-initialised dictionary does; match distances are validated
+          # before any copy, and a matched literal with rep0=0 is harmless.
           def get_byte_from_dict(distance)
-            if distance > @dict_pos && !@dict_full
-              0
-            else
-              # Use positive modulo to handle negative numbers correctly
-              pos = (@dict_pos - distance) % @dict_size
-              @dictionary[pos]
-            end
+            pos = (@dict_pos - distance) % @dict_capacity
+            @window.getbyte(pos)
+          end
+
+          # Byte immediately before the window head (0 before the first byte)
+          def previous_byte
+            return 0 if @dict_fill.zero?
+
+            index = @dict_pos.zero? ? @dict_capacity - 1 : @dict_pos - 1
+            @window.getbyte(index)
           end
 
           # Put byte to dictionary
           def put_byte_to_dict(byte)
-            @dictionary[@dict_pos] = byte
-            @dict_pos = (@dict_pos + 1) % @dict_size
-            @dict_full = true if @dict_pos.zero?
+            ensure_window_capacity
+            @window.setbyte(@dict_pos, byte)
+            @dict_pos += 1
+            @dict_pos = 0 if @dict_pos >= @dict_capacity
+            @dict_fill += 1 if @dict_fill < @dict_capacity
+          end
+
+          # Allocate the sliding window at its initial capacity
+          def init_window
+            @dict_capacity = [INITIAL_WINDOW_SIZE, @dict_size].min
+            @window_full = @dict_capacity >= @dict_size
+            @window = ("\0" * @dict_capacity).b
+            @dict_pos = 0
+            @dict_fill = 0
+          end
+
+          # Grow the window once it has been exactly filled, so the next
+          # write continues linearly instead of evicting the oldest byte.
+          #
+          # The head has just wrapped to 0 and every retained byte still
+          # sits in write order, so re-opening the window at its old end
+          # preserves all of them without moving data.
+          def ensure_window_capacity
+            return if @window_full
+            return if @dict_fill < @dict_capacity
+
+            old_capacity = @dict_capacity
+            capacity = old_capacity * 2
+            capacity = @dict_size if capacity > @dict_size
+
+            @window << ("\0" * (capacity - old_capacity))
+            @dict_capacity = capacity
+            @dict_pos = old_capacity
+            @window_full = capacity >= @dict_size
+          end
+
+          # A match distance is 1-based: it must fall inside the bytes the
+          # window still holds, never just inside the bytes ever decoded.
+          def validate_distance!(distance)
+            return if distance.positive? && distance <= @dict_fill
+
+            raise Omnizip::DecompressionError,
+                  "Invalid distance: #{distance} (dictionary holds #{@dict_fill} bytes)"
+          end
+
+          # Validate a declared dictionary size against the format maximum
+          # and the configured protective ceiling.
+          def validated_dict_size(declared)
+            DictionarySizeLimit.validate!(
+              declared,
+              format: "LZMA stream",
+              maximum: MAX_DICT_SIZE,
+            )
           end
         end
       end

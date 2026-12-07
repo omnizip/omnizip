@@ -15,9 +15,23 @@ RSpec.describe Omnizip::Algorithms::LZMA2::Properties do
       end.to raise_error(ArgumentError, /must be between/)
     end
 
+    it "accepts a dictionary size at the format maximum" do
+      props = described_class.new(1 << 31)
+      expect(props.dict_size).to eq(1 << 31)
+      expect(described_class.decode_dict_size(props.prop_byte))
+        .to be >= (1 << 31)
+    end
+
+    it "accepts UINT32_MAX, the largest size a property byte encodes" do
+      props = described_class.new(Omnizip::Algorithms::LZMA2Const::DICT_SIZE_MAX)
+
+      expect(props.dict_size).to eq(Omnizip::Algorithms::LZMA2Const::DICT_SIZE_MAX)
+      expect(props.prop_byte).to eq(40)
+    end
+
     it "raises error for too large dictionary size" do
       expect do
-        described_class.new(1 << 31)
+        described_class.new(1 << 32)
       end.to raise_error(ArgumentError, /must be between/)
     end
   end
@@ -59,6 +73,11 @@ RSpec.describe Omnizip::Algorithms::LZMA2::Properties do
       size = described_class.decode_dict_size(20)
       expect(size).to be > (1 << 20)
     end
+
+    it "caps prop 40 at UINT32_MAX, as XZ Utils does" do
+      expect(described_class.decode_dict_size(40))
+        .to eq(Omnizip::Algorithms::LZMA2Const::DICT_SIZE_MAX)
+    end
   end
 
   describe "#encode_dict_size" do
@@ -85,6 +104,19 @@ RSpec.describe Omnizip::Algorithms::LZMA2::Properties do
       props = described_class.new(1 << 23)
       expected = described_class.decode_dict_size(props.prop_byte)
       expect(props.actual_dict_size).to eq(expected)
+    end
+
+    it "returns the declared size for a property above 64 MiB" do
+      props = described_class.from_byte(32)
+
+      expect(props.actual_dict_size).to eq(256 * 1024 * 1024)
+    end
+
+    it "returns UINT32_MAX for property 40" do
+      props = described_class.from_byte(40)
+
+      expect(props.actual_dict_size)
+        .to eq(Omnizip::Algorithms::LZMA2Const::DICT_SIZE_MAX)
     end
   end
 end

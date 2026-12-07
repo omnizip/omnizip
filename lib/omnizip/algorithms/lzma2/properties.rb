@@ -87,6 +87,11 @@ module Omnizip
         # @param prop [Integer] Property byte
         # @return [Integer] Dictionary size in bytes
         def self.decode_dict_size(prop)
+          # XZ Utils caps property 40 at UINT32_MAX (lzma2_decoder.c): the
+          # shift below would produce 2^32, one byte past what a 32-bit
+          # dictionary window can name.
+          return DICT_SIZE_MAX if prop == 40
+
           # XZ Utils formula: dict_size = (2 | (prop & 1)) << (prop / 2 + 11)
           base = 2 | (prop & 1)
           base << ((prop / 2) + 11)
@@ -135,11 +140,9 @@ module Omnizip
 
         # Get the actual dictionary size (may differ from requested)
         #
-        # @return [Integer] Actual dictionary size (capped at 64MB to prevent memory exhaustion)
+        # @return [Integer] Dictionary size encoded by the property byte
         def actual_dict_size
-          # Cap at 64MB to prevent memory exhaustion from malformed files
-          max_dict = 64 * 1024 * 1024
-          [self.class.decode_dict_size(@prop_byte), max_dict].min
+          self.class.decode_dict_size(@prop_byte)
         end
 
         private
@@ -150,14 +153,13 @@ module Omnizip
         # @return [Integer] Validated size
         # @raise [ArgumentError] If size is invalid
         def validate_dict_size(size)
-          # LZMA2 practical maximum is 2GB due to implementation limitations
-          # The spec allows up to 4GB, but practical limits are lower
-          # Maximum is (1 << 31) - 1 due to signed 32-bit integer limits
-          max_size = [DICT_SIZE_MAX, (1 << 31) - 1].min
-          unless size.between?(DICT_SIZE_MIN, max_size)
+          # The property byte encodes sizes up to UINT32_MAX (prop 40);
+          # the decoders grow their window with the data written, so the
+          # full declared size needs no eager allocation.
+          unless size.between?(DICT_SIZE_MIN, DICT_SIZE_MAX)
             raise ArgumentError,
                   "Dictionary size must be between #{DICT_SIZE_MIN} " \
-                  "and #{max_size}"
+                  "and #{DICT_SIZE_MAX}"
           end
           size
         end
