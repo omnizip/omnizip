@@ -129,7 +129,7 @@ module Omnizip
           header_data.write([compression_method_code(method)].pack("C"))
           header_data.write([name_size].pack("v"))
           header_data.write([0x20].pack("V"))  # File attributes
-          if flags & spec.format.file_flags[:large_file] != 0
+          if flags.anybits?(spec.format.file_flags[:large_file])
             header_data.write([(packed_size >> 32) & 0xFFFFFFFF].pack("V"))
             header_data.write([(unpacked_size >> 32) & 0xFFFFFFFF].pack("V"))
           end
