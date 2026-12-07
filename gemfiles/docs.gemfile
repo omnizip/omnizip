@@ -1,0 +1,20 @@
+# Bundle for the documentation pipeline only (rake docs:build / docs:links).
+#
+# The docs toolchain cannot share the gem's bundle: coridoc-html (the
+# renamed coradoc-html) pins marcel ~> 1.0, while the gem floors marcel
+# at the 2.x line. This bundle deliberately does NOT `gemspec` — the
+# renderer (lib/tasks/docs.rake) needs only coridoc; the Rakefile's
+# loading of the task files needs rake/rspec/rubocop present.
+#
+#   BUNDLE_GEMFILE=gemfiles/docs.gemfile bundle install
+#   BUNDLE_GEMFILE=gemfiles/docs.gemfile bundle exec rake docs:build
+
+source "https://rubygems.org"
+
+gem "coridoc"
+gem "coridoc-adoc"
+gem "coridoc-html"
+
+gem "rake"
+gem "rspec"
+gem "rubocop"

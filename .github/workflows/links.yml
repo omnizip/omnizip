@@ -24,13 +24,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The docs toolchain is its own bundle (gemfiles/docs.gemfile); the
+      # renderer pins marcel ~> 1.0 and cannot share the gem's bundle.
       - name: Setup Ruby
         uses: ruby/setup-ruby@v1
+        env:
+          BUNDLE_GEMFILE: gemfiles/docs.gemfile
         with:
           ruby-version: '3.4'
           bundler-cache: true
 
-      - name: Build site (Coradoc, no Jekyll)
+      - name: Build site (Coridoc, no Jekyll)
+        env:
+          BUNDLE_GEMFILE: gemfiles/docs.gemfile
         run: bundle exec rake docs:build
 
 
