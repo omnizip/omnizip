@@ -3,348 +3,226 @@
 module Omnizip
   module Algorithms
     class Deflate64
-      # Huffman coding for Deflate64
+      # Huffman machinery for the Deflate64 wire format.
+      #
+      # Encoding builds length-limited canonical code lengths from
+      # symbol frequencies with the package-merge algorithm (the same
+      # construction 7-Zip and zlib use to keep codes within 15 bits).
+      # Decoding builds a canonical decoder table tolerantly: Deflate
+      # streams from real writers may carry incomplete code-length
+      # tables (7-Zip builds them with +full=false+), so no strict
+      # Kraft equality check is applied — a malformed code instead
+      # fails after the 15-bit runaway, like the reference decoder.
       class HuffmanCoder
         include Constants
 
-        # Length code mapping
-        LENGTH_CODES_MAP = {
-          3 => 257, 4 => 258, 5 => 259, 6 => 260, 7 => 261,
-          8 => 262, 9 => 263, 10 => 264, 11 => 265, 12 => 266,
-          13 => 267, 14 => 268, 15 => 269, 16 => 270, 17 => 271,
-          18 => 272, 19 => 273, 20 => 274, 21 => 275, 22 => 276,
-          23 => 277, 24 => 278, 25 => 279, 26 => 280, 27 => 281,
-          28 => 282, 29 => 283, 30 => 284, 31 => 285
-        }.freeze
-
-        # Distance code mapping
-        DISTANCE_CODES_MAP = (0..29).to_a.freeze
-
-        attr_reader :literal_tree, :distance_tree
-
-        def initialize
-          @literal_tree = nil
-          @distance_tree = nil
-        end
-
-        # Encode tokens using Huffman coding
+        # Build canonical code lengths from symbol frequencies.
         #
-        # @param tokens [Array<Hash>] LZ77 tokens
-        # @return [String] Encoded bitstream
-        def encode(tokens)
-          # Build frequency tables
-          literal_freqs = build_literal_frequencies(tokens)
-          distance_freqs = build_distance_frequencies(tokens)
-
-          # Build Huffman trees
-          @literal_tree = build_tree(literal_freqs)
-          @distance_tree = build_tree(distance_freqs)
-
-          # Encode tokens
-          encode_tokens(tokens)
-        end
-
-        # Decode bitstream using Huffman coding
-        #
-        # @param bitstream [String] Encoded data
-        # @param literal_tree [Hash] Literal Huffman tree
-        # @param distance_tree [Hash] Distance Huffman tree
-        # @return [Array<Hash>] Decoded tokens
-        def decode(bitstream, literal_tree, distance_tree)
-          @literal_tree = literal_tree
-          @distance_tree = distance_tree
-
-          decode_tokens(bitstream)
-        end
-
-        private
-
-        # Build frequency table for literals and lengths
-        #
-        # @param tokens [Array<Hash>] LZ77 tokens
-        # @return [Hash] Frequency table
-        def build_literal_frequencies(tokens)
-          freqs = Hash.new(0)
-
-          tokens.each do |token|
-            if token[:type] == :literal
-              freqs[token[:value]] += 1
-            else
-              length_code = length_to_code(token[:length])
-              freqs[length_code] += 1
-            end
+        # @param frequencies [Array<Integer>] frequency per symbol
+        # @param max_bits [Integer] maximum permitted code length
+        # @return [Array<Integer>] code length per symbol (0 = unused)
+        def self.lengths_from_frequencies(frequencies, max_bits)
+          used = frequencies.each_with_index.filter_map do |freq, sym|
+            [sym, freq] if freq.positive?
           end
+          return Array.new(frequencies.length, 0) if used.empty?
+          return single_symbol_lengths(frequencies.length, used[0][0]) if used.one?
 
-          # Add end of block marker
-          freqs[END_OF_BLOCK] = 1
-
-          freqs
+          PackageMerger.new(used, max_bits).lengths(frequencies.length)
         end
 
-        # Build frequency table for distances
+        # Assign canonical codes from code lengths (RFC 1951 §3.2.2).
         #
-        # @param tokens [Array<Hash>] LZ77 tokens
-        # @return [Hash] Frequency table
-        def build_distance_frequencies(tokens)
-          freqs = Hash.new(0)
+        # @param lengths [Array<Integer>] code length per symbol
+        # @return [Array<Array(Integer, Integer), nil>] [code, length]
+        #   per symbol; nil for unused symbols
+        def self.canonical_codes(lengths)
+          counts = Array.new(MAX_CODE_LENGTH + 1, 0)
+          lengths.each { |len| counts[len] += 1 if len.positive? }
+          next_code = build_next_codes(counts)
+          codes = Array.new(lengths.length)
+          lengths.each_with_index do |len, sym|
+            next unless len.positive?
 
-          tokens.each do |token|
-            next unless token[:type] == :match
-
-            distance_code = distance_to_code(token[:distance])
-            freqs[distance_code] += 1
+            codes[sym] = [next_code[len], len]
+            next_code[len] += 1
           end
-
-          freqs
-        end
-
-        # Build Huffman tree from frequencies
-        #
-        # @param frequencies [Hash] Symbol frequencies
-        # @return [Hash] Huffman code table
-        def build_tree(frequencies)
-          return {} if frequencies.empty?
-
-          # Build priority queue of nodes
-          nodes = frequencies.map do |symbol, freq|
-            { symbol: symbol, freq: freq, left: nil, right: nil }
-          end
-
-          # Build tree using priority queue
-          while nodes.size > 1
-            nodes.sort_by! { |n| n[:freq] }
-            left = nodes.shift
-            right = nodes.shift
-
-            parent = {
-              symbol: nil,
-              freq: left[:freq] + right[:freq],
-              left: left,
-              right: right,
-            }
-
-            nodes << parent
-          end
-
-          # Generate codes from tree
-          generate_codes(nodes.first)
-        end
-
-        # Generate Huffman codes from tree
-        #
-        # @param node [Hash] Tree node
-        # @param code [String] Current code
-        # @param codes [Hash] Code table
-        # @return [Hash] Complete code table
-        def generate_codes(node, code = "", codes = {})
-          return codes if node.nil?
-
-          if node[:symbol]
-            codes[node[:symbol]] = code
-          else
-            generate_codes(node[:left], "#{code}0", codes)
-            generate_codes(node[:right], "#{code}1", codes)
-          end
-
           codes
         end
 
-        # Encode tokens to bitstream
+        # @api private
+        def self.build_next_codes(counts)
+          next_code = Array.new(MAX_CODE_LENGTH + 1, 0)
+          code = 0
+          1.upto(MAX_CODE_LENGTH) do |bits|
+            code = (code + counts[bits - 1]) << 1
+            next_code[bits] = code
+          end
+          next_code
+        end
+        private_class_method :build_next_codes
+
+        # @api private
+        def self.single_symbol_lengths(total, symbol)
+          lengths = Array.new(total, 0)
+          lengths[symbol] = 1
+          lengths
+        end
+        private_class_method :single_symbol_lengths
+
+        # Package-merge length-limited Huffman construction.
         #
-        # @param tokens [Array<Hash>] LZ77 tokens
-        # @return [String] Encoded bitstream
-        def encode_tokens(tokens)
-          bits = ""
-
-          tokens.each do |token|
-            if token[:type] == :literal
-              bits += @literal_tree[token[:value]]
-            else
-              length_code = length_to_code(token[:length])
-              bits += @literal_tree[length_code]
-
-              distance_code = distance_to_code(token[:distance])
-              bits += @distance_tree[distance_code]
-            end
+        # Ties are broken deterministically: the initial symbol list
+        # sorts by (frequency, symbol), and packages win ties against
+        # fresh leaves during each merge.
+        class PackageMerger
+          def initialize(symbols, max_bits)
+            @max_bits = max_bits
+            @sorted = symbols.each_with_index
+              .sort_by { |(_sym, freq), index| [freq, index] }
+              .map(&:first)
+            @freqs = []
+            @lefts = []
+            @rights = []
           end
 
-          # Add end of block marker
-          bits += @literal_tree[END_OF_BLOCK]
+          def lengths(total_symbols)
+            coins = @sorted.map { |sym, freq| add_leaf(freq, sym) }
+            (@max_bits - 1).times { coins = merge_level(coins) }
+            count_leaf_depths(coins, total_symbols)
+          end
 
-          # Convert bits to bytes
-          bits_to_bytes(bits)
+          private
+
+          def merge_level(coins)
+            packages = pair_up(coins)
+            leaves = @sorted.map { |sym, freq| add_leaf(freq, sym) }
+            merged = merge_sorted(packages, leaves)
+            limit = 2 * (@sorted.length - 1)
+            merged.length > limit ? merged[0, limit] : merged
+          end
+
+          def pair_up(coins)
+            packages = []
+            index = 0
+            while index + 1 < coins.length
+              packages << add_package(coins[index], coins[index + 1])
+              index += 2
+            end
+            packages
+          end
+
+          def merge_sorted(packages, leaves)
+            merged = []
+            pi = 0
+            li = 0
+            while pi < packages.length && li < leaves.length
+              if @freqs[packages[pi]] <= @freqs[leaves[li]]
+                merged << packages[pi]
+                pi += 1
+              else
+                merged << leaves[li]
+                li += 1
+              end
+            end
+            merged.concat(packages[pi..] || [])
+            merged.concat(leaves[li..] || [])
+          end
+
+          def add_leaf(freq, symbol)
+            index = @freqs.length
+            @freqs << freq
+            @lefts << symbol
+            @rights << nil
+            index
+          end
+
+          def add_package(left, right)
+            index = @freqs.length
+            @freqs << (@freqs[left] + @freqs[right])
+            @lefts << left
+            @rights << right
+            index
+          end
+
+          def count_leaf_depths(coins, total_symbols)
+            lengths = Array.new(total_symbols, 0)
+            coins.each do |coin|
+              stack = [coin]
+              stack = walk(stack, lengths) until stack.empty?
+            end
+            lengths
+          end
+
+          def walk(stack, lengths)
+            node = stack.pop
+            if @rights[node].nil?
+              lengths[@lefts[node]] += 1
+            else
+              stack.push(@lefts[node], @rights[node])
+            end
+            stack
+          end
         end
 
-        # Decode tokens from bitstream
-        #
-        # @param bitstream [String] Encoded data
-        # @return [Array<Hash>] Decoded tokens
-        def decode_tokens(bitstream)
-          tokens = []
-          bits = bytes_to_bits(bitstream)
-          pos = 0
+        # Canonical Huffman decoder built from code lengths.
+        class DecoderTable
+          include Constants
 
-          while pos < bits.length
-            symbol, length = decode_symbol(bits, pos, @literal_tree)
+          def initialize(lengths)
+            @counts = Array.new(MAX_CODE_LENGTH + 1, 0)
+            lengths.each { |len| @counts[len] += 1 if len.positive? }
+            @symbols = build_symbols(lengths)
+          end
 
-            # Check for decoding failure
-            if symbol.nil?
-              raise Omnizip::DecompressionError,
-                    "Failed to decode symbol at bit position #{pos}"
-            end
+          # Decode one symbol; Huffman codes arrive MSB-first.
+          #
 
-            pos += length
-
-            break if symbol == END_OF_BLOCK
-
-            if symbol < 256
-              tokens << { type: :literal, value: symbol }
-            else
-              match_length = code_to_length(symbol)
-
-              dist_symbol, dist_length =
-                decode_symbol(bits, pos, @distance_tree)
-
-              # Check for distance decoding failure
-              if dist_symbol.nil?
-                raise Omnizip::DecompressionError,
-                      "Failed to decode distance at bit position #{pos}"
+          def decode(bit_reader)
+            code = 0
+            first = 0
+            index = 0
+            1.upto(MAX_CODE_LENGTH) do |length|
+              code |= bit_reader.bit
+              count = @counts[length]
+              if code - count < first
+                return symbol_at(index + code - first)
               end
 
-              pos += dist_length
-
-              distance = code_to_distance(dist_symbol)
-
-              tokens << {
-                type: :match,
-                length: match_length,
-                distance: distance,
-              }
+              index += count
+              first = (first + count) << 1
+              code <<= 1
             end
+            raise Omnizip::DecompressionError,
+                  "invalid Huffman code (ran past #{MAX_CODE_LENGTH} bits)"
           end
 
-          tokens
-        end
+          private
 
-        # Decode single symbol from bitstream
-        #
-        # @param bits [String] Bit string
-        # @param pos [Integer] Current position
-        # @param tree [Hash] Huffman tree
-        # @return [Array] Symbol and bits consumed
-        def decode_symbol(bits, pos, tree)
-          code = ""
-          reverse_tree = tree.invert
-
-          while pos < bits.length
-            code += bits[pos]
-            pos += 1
-
-            if reverse_tree[code]
-              return [reverse_tree[code], code.length]
+          def build_symbols(lengths)
+            offsets = Array.new(MAX_CODE_LENGTH + 1, 0)
+            1.upto(MAX_CODE_LENGTH) do |len|
+              offsets[len] = offsets[len - 1] + @counts[len - 1]
             end
+            used = offsets[MAX_CODE_LENGTH] + @counts[MAX_CODE_LENGTH]
+            symbols = Array.new(used, 0)
+            lengths.each_with_index do |len, sym|
+              next unless len.positive?
+
+              symbols[offsets[len]] = sym
+              offsets[len] += 1
+            end
+            symbols
           end
 
-          [nil, 0]
-        end
+          def symbol_at(index)
+            if index.negative? || index >= @symbols.length
+              raise Omnizip::DecompressionError,
+                    "invalid Huffman code (symbol index #{index} out of range)"
+            end
 
-        # Convert match length to Huffman code
-        def length_to_code(length)
-          LENGTH_CODES_MAP[length] || 285
-        end
-
-        # Convert Huffman code to match length
-        def code_to_length(code)
-          LENGTH_CODES_MAP.key(code) || 258
-        end
-
-        # Convert distance to Huffman code
-        # Uses DEFLATE distance code table
-        def distance_to_code(distance)
-          case distance
-          when 1..4
-            distance - 1
-          when 5..8
-            4 + ((distance - 5) / 2)
-          when 9..16
-            6 + ((distance - 9) / 4)
-          when 17..32
-            8 + ((distance - 17) / 8)
-          when 33..64
-            10 + ((distance - 33) / 16)
-          when 65..128
-            12 + ((distance - 65) / 32)
-          when 129..256
-            14 + ((distance - 129) / 64)
-          when 257..512
-            16 + ((distance - 257) / 128)
-          when 513..1024
-            18 + ((distance - 513) / 256)
-          when 1025..2048
-            20 + ((distance - 1025) / 512)
-          when 2049..4096
-            22 + ((distance - 2049) / 1024)
-          when 4097..8192
-            24 + ((distance - 4097) / 2048)
-          when 8193..16384
-            26 + ((distance - 8193) / 4096)
-          when 16385..32768
-            28 + ((distance - 16385) / 8192)
-          when 32769..65536
-            29
-          else
-            29 # Max distance code for 64KB window
+            @symbols[index]
           end
-        end
-
-        # Convert Huffman code to distance
-        # Uses DEFLATE distance code table (base distances)
-        def code_to_distance(code)
-          case code
-          when 0..3
-            code + 1
-          when 4..5
-            5 + ((code - 4) * 2)
-          when 6..7
-            9 + ((code - 6) * 4)
-          when 8..9
-            17 + ((code - 8) * 8)
-          when 10..11
-            33 + ((code - 10) * 16)
-          when 12..13
-            65 + ((code - 12) * 32)
-          when 14..15
-            129 + ((code - 14) * 64)
-          when 16..17
-            257 + ((code - 16) * 128)
-          when 18..19
-            513 + ((code - 18) * 256)
-          when 20..21
-            1025 + ((code - 20) * 512)
-          when 22..23
-            2049 + ((code - 22) * 1024)
-          when 24..25
-            4097 + ((code - 24) * 2048)
-          when 26..27
-            8193 + ((code - 26) * 4096)
-          when 28..29
-            16385 + ((code - 28) * 8192)
-          else
-            1 # Default to distance 1
-          end
-        end
-
-        # Convert bit string to bytes
-        def bits_to_bytes(bits)
-          bytes = bits.scan(/.{1,8}/).map do |byte_bits|
-            byte_bits.ljust(8, "0").to_i(2)
-          end
-          bytes.pack("C*")
-        end
-
-        # Convert bytes to bit string
-        def bytes_to_bits(bytes)
-          bytes.unpack("C*").map { |b| b.to_s(2).rjust(8, "0") }.join
         end
       end
     end

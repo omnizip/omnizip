@@ -305,6 +305,8 @@ dereference_links: false)
             compressed_data
           when COMPRESSION_DEFLATE
             decompress_deflate(compressed_data)
+          when COMPRESSION_DEFLATE64
+            decompress_deflate64(compressed_data)
           when COMPRESSION_BZIP2
             decompress_bzip2(compressed_data)
           when COMPRESSION_LZMA
@@ -325,6 +327,15 @@ dereference_links: false)
         rescue StandardError => e
           raise Omnizip::DecompressionError,
                 "Deflate decompression failed: #{e.message}"
+        end
+
+        # Decompress using Deflate64 (ZIP method 9)
+        def decompress_deflate64(data)
+          algorithm = AlgorithmRegistry.get(:deflate64)
+          algorithm.decompress(data)
+        rescue StandardError => e
+          raise Omnizip::DecompressionError,
+                "Deflate64 decompression failed: #{e.message}"
         end
 
         # Decompress using BZip2
@@ -359,6 +370,7 @@ dereference_links: false)
           case method
           when COMPRESSION_STORE then "Store"
           when COMPRESSION_DEFLATE then "Deflate"
+          when COMPRESSION_DEFLATE64 then "Deflate64"
           when COMPRESSION_BZIP2 then "BZip2"
           when COMPRESSION_LZMA then "LZMA"
           when COMPRESSION_ZSTANDARD then "Zstandard"

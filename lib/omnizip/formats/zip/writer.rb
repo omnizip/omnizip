@@ -409,6 +409,8 @@ central_directory_offset:)
             data
           when COMPRESSION_DEFLATE
             compress_deflate(data, level)
+          when COMPRESSION_DEFLATE64
+            compress_deflate64(data, level)
           when COMPRESSION_BZIP2
             compress_bzip2(data, level)
           when COMPRESSION_LZMA
@@ -429,6 +431,15 @@ central_directory_offset:)
         rescue StandardError => e
           raise Omnizip::CompressionError,
                 "Deflate compression failed: #{e.message}"
+        end
+
+        # Compress using Deflate64 (ZIP method 9)
+        def compress_deflate64(data, level)
+          algorithm = AlgorithmRegistry.get(:deflate64)
+          algorithm.compress(data, level: level)
+        rescue StandardError => e
+          raise Omnizip::CompressionError,
+                "Deflate64 compression failed: #{e.message}"
         end
 
         # Compress using BZip2
@@ -468,6 +479,7 @@ central_directory_offset:)
           case method
           when COMPRESSION_STORE then VERSION_DEFAULT
           when COMPRESSION_DEFLATE then VERSION_DEFLATE
+          when COMPRESSION_DEFLATE64 then VERSION_DEFLATE64
           when COMPRESSION_BZIP2 then VERSION_BZIP2
           when COMPRESSION_LZMA then VERSION_LZMA
           else VERSION_DEFAULT
