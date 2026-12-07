@@ -211,19 +211,23 @@ module Omnizip
     # not archives, so they bypass ArchiveHandler.
     # Extensions naming archive formats with a registered handler;
     # routed when the caller did not pass an explicit +format:+.
+    # +.pkg+ is a XAR in Apple's installer vocabulary.
     ARCHIVE_FORMAT_EXTENSIONS = {
       ".zip" => :zip,
       ".tar" => :tar,
       ".7z" => :seven_zip,
       ".rar" => :rar,
+      ".xar" => :xar,
+      ".pkg" => :xar,
     }.freeze
 
     # Extensions naming formats with read-only convenience routing.
     # Writing them a ZIP under a foreign name was silent corruption;
     # creation raises truthfully instead (the format-level writers
     # exist for CPIO/ISO but are not part of the archive API; RAR
-    # moved to the writable routes when its handler gained create).
-    READ_ONLY_FORMAT_EXTENSIONS = %w[.iso .cpio .rpm .xar .msi].freeze
+    # moved to the writable routes when its handler gained create,
+    # and XAR followed with store-only .pkg creation).
+    READ_ONLY_FORMAT_EXTENSIONS = %w[.iso .cpio .rpm .msi].freeze
 
     # Extensions whose format has a READ-ONLY handler: extraction and
     # listing route to it, while creation keeps raising.
@@ -233,6 +237,7 @@ module Omnizip
       ".iso" => :iso,
       ".rpm" => :rpm,
       ".xar" => :xar,
+      ".pkg" => :xar,
       ".msi" => :ole,
     }.freeze
 

@@ -42,6 +42,11 @@ Omnizip supports multiple archive formats with full read/write capabilities. Thi
 |✅
 |newc, CRC formats, initramfs
 
+|**XAR**
+|✅
+|✅
+|zlib or STORE entries; macOS .pkg installer layout
+
 |**GZIP**
 |✅
 |✅
@@ -362,6 +367,46 @@ end
 Omnizip::Formats::Cpio::Reader.new('archive.cpio') do |cpio|
   cpio.extract_all('output/')
 end
+----
+
+== XAR Format (.xar, .pkg)
+
+XAR is the archive format behind macOS `.pkg` installers. Entries
+default to zlib (`application/x-gzip`); pass `compression: :store` to
+store every entry verbatim with an `application/octet-stream`
+encoding — the layout installer tooling requires for top-level
+entries such as `Distribution`, `PackageInfo`, `Bom`, `Payload`, and
+`Scripts`.
+
+=== Creating XAR / .pkg Archives
+
+[source,ruby]
+----
+# Store-only .pkg (macOS installer layout)
+Omnizip::Formats::Xar.create('installer.pkg', compression: :store) do |xar|
+  xar.add_file('Distribution')
+  xar.add_file('PackageInfo')
+  xar.add_file('Bom')
+  xar.add_file('Payload')
+  xar.add_directory('Scripts')
+end
+
+# Same through the archive facade / convenience API
+Omnizip::Archive.create('installer.pkg', compression: :store) do |archive|
+  archive.add_file('Distribution')
+  archive.add_directory('Scripts')
+end
+----
+
+The STORE path uses the bundled Rust writer when the loaded cdylib
+provides it, and falls back to the pure-Ruby writer (also store-only)
+otherwise; `OMNIZIP_NO_RUST=1` forces the Ruby writer.
+
+=== Extracting XAR Archives
+
+[source,ruby]
+----
+Omnizip::Formats::Xar.extract('installer.pkg', 'output/')
 ----
 
 == Single-File Formats

@@ -49,7 +49,7 @@ module Omnizip
         #
         # @param path [String] Output XAR file path
         # @param options [Hash] Archive options
-        # @option options [String] :compression Compression algorithm (gzip, bzip2, lzma, xz, none)
+        # @option options [String, Symbol] :compression Compression algorithm (gzip, bzip2, lzma, xz, none, store)
         # @option options [Integer] :compression_level Compression level (1-9)
         # @option options [String] :toc_checksum TOC checksum algorithm (sha1, md5, sha256)
         # @option options [String] :file_checksum File checksum algorithm (sha1, md5, sha256)
@@ -61,6 +61,15 @@ module Omnizip
         #   Omnizip::Formats::Xar.create('archive.xar', compression: 'gzip') do |xar|
         #     xar.add_file('config.yml')
         #     xar.add_directory('config.d/')
+        #   end
+        #
+        # @example Create a store-only archive (macOS .pkg layout)
+        #   # Every entry is octet-stream; installers reject compressed
+        #   # top-level entries.
+        #   Omnizip::Formats::Xar.create('installer.pkg', compression: :store) do |xar|
+        #     xar.add_file('Distribution')
+        #     xar.add_file('PackageInfo')
+        #     xar.add_file('Payload')
         #   end
         #
         # @example Create archive with bzip2 and SHA256 checksums

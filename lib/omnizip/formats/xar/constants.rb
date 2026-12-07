@@ -61,7 +61,14 @@ module Omnizip
         }.freeze
 
         # Compression types (used in TOC XML)
+        # COMPRESSION_STORE is the explicit "STORE" spelling: no heap
+        # compression, and the TOC carries an explicit
+        # application/octet-stream encoding. macOS .pkg installers
+        # require their top-level entries stored this way (#739).
+        # COMPRESSION_NONE predates it and omits the encoding element
+        # (equivalent on the wire); both leave the bytes uncompressed.
         COMPRESSION_NONE   = "none"
+        COMPRESSION_STORE  = "store"
         COMPRESSION_GZIP   = "gzip"
         COMPRESSION_BZIP2  = "bzip2"
         COMPRESSION_LZMA   = "lzma"
@@ -70,6 +77,7 @@ module Omnizip
         # Compression MIME types (as appear in TOC)
         COMPRESSION_MIME_TYPES = {
           COMPRESSION_NONE => "application/octet-stream",
+          COMPRESSION_STORE => "application/octet-stream",
           COMPRESSION_GZIP => "application/x-gzip",
           COMPRESSION_BZIP2 => "application/x-bzip2",
           COMPRESSION_LZMA => "application/x-lzma",

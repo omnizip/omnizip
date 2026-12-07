@@ -154,6 +154,10 @@ Adding: data/file1.txt (1.2 MB)
 Adding: data/file2.bin (3.4 MB)
 Algorithm: LZMA2, Compression: Level 5
 Total: 2 files, 4.6 MB → 1.8 MB (60.9% reduction)
+
+# Store-only XAR for a macOS .pkg (every entry octet-stream)
+$ omnizip archive create installer.pkg Distribution PackageInfo \
+  Bom Payload Scripts --xar-compression store
 ----
 
 === Extracting Archives

@@ -117,6 +117,18 @@ module Omnizip
         nil
       end
 
+      # Whole-archive creation tier for XAR: returns the archive bytes
+      # when the loaded cdylib carries the writer symbols, nil
+      # otherwise (no cdylib, an older cdylib, or any Rust error) so
+      # the handler falls back to the Ruby writer. Used only for the
+      # STORE path — the default compressed path keeps the Ruby
+      # writer's output stability.
+      def archive_write_xar(entries, store_only: true)
+        Omnizip::Implementations::Rust::Archive.write_xar(entries, store_only: store_only)
+      rescue Omnizip::Implementations::Rust::Archive::LibraryMissing, Omnizip::Implementations::Rust::Error, StandardError
+        nil
+      end
+
       private
 
       def backend_rust

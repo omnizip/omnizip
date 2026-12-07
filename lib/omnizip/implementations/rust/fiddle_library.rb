@@ -138,6 +138,82 @@ module Omnizip
           Fiddle::Function.new(@handle["ozip_arch_close"], [:voidp], Fiddle::TYPE_VOID)
             .call(handle)
         end
+
+        # ---- XAR writer surface (store-only .pkg support) ----
+        #
+        # Additive symbols: an older cdylib simply lacks them, so the
+        # probe — not the version string — is the capability gate.
+
+        def supports_xar_writer?
+          return @supports_xar_writer if defined?(@supports_xar_writer)
+
+          @supports_xar_writer = begin
+            @handle["ozip_xar_writer_new"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def xar_writer_new(store_only)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_xar_writer_new"],
+            [Fiddle::TYPE_INT],
+            Fiddle::TYPE_VOIDP,
+          ).call(store_only ? 1 : 0)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def xar_writer_add_file(handle, name, data)
+          ptr = data.empty? ? nil : Fiddle::Pointer[data]
+          rc = Fiddle::Function.new(
+            @handle["ozip_xar_writer_add_file"],
+            %i[voidp voidp voidp size_t],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name], ptr, data.bytesize)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def xar_writer_add_directory(handle, name)
+          rc = Fiddle::Function.new(
+            @handle["ozip_xar_writer_add_directory"],
+            %i[voidp voidp],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name])
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def xar_writer_add_symlink(handle, name, target)
+          rc = Fiddle::Function.new(
+            @handle["ozip_xar_writer_add_symlink"],
+            %i[voidp voidp voidp],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name], Fiddle::Pointer[target])
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        # Serialize and free the Rust-side writer (finish consumes it).
+        def xar_writer_finish(handle)
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_xar_writer_finish"],
+            %i[voidp voidp],
+            Fiddle::TYPE_VOIDP,
+          ).call(handle, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def xar_writer_close(handle)
+          Fiddle::Function.new(
+            @handle["ozip_xar_writer_close"],
+            [:voidp],
+            Fiddle::TYPE_VOID,
+          ).call(handle)
+        end
       end
     end
   end

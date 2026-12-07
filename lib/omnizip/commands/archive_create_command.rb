@@ -100,6 +100,7 @@ module Omnizip
       def detect_format(filename)
         case File.extname(filename).downcase
         when ".rar" then :rar
+        when ".xar", ".pkg" then :xar
         else :seven_zip
         end
       end
@@ -110,9 +111,18 @@ module Omnizip
         case format
         when :rar
           rar_options(opts)
+        when :xar
+          xar_options(opts)
         else
           seven_zip_options(opts)
         end
+      end
+
+      def xar_options(opts)
+        {
+          compression: opts[:xar_compression]&.to_sym,
+          compression_level: opts[:level],
+        }.compact
       end
 
       def rar_options(opts)
@@ -152,12 +162,15 @@ module Omnizip
           "Creating archive: #{output_file}",
           true,
         )
-        CliOutputFormatter.verbose_puts(
-          "Format: #{format == :rar ? "RAR#{handler_opts[:version] || 5}" : '7z'}, " \
-          "Algorithm: #{handler_opts[:algorithm] || handler_opts[:compression]}, " \
-          "Level: #{handler_opts[:level]}, Solid: #{handler_opts[:solid]}",
-          true,
-        )
+        details = if format == :xar
+                    "Format: XAR, Compression: #{handler_opts[:compression] || 'gzip'}"
+                  else
+                    label = format == :rar ? "RAR#{handler_opts[:version] || 5}" : "7z"
+                    "Format: #{label}, " \
+                      "Algorithm: #{handler_opts[:algorithm] || handler_opts[:compression]}, " \
+                      "Level: #{handler_opts[:level]}, Solid: #{handler_opts[:solid]}"
+                  end
+        CliOutputFormatter.verbose_puts(details, true)
         if handler_opts[:volume_size]
           CliOutputFormatter.verbose_puts(
             "Volume size: #{format_bytes(handler_opts[:volume_size])}",

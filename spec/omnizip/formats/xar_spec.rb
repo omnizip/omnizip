@@ -8,6 +8,15 @@ require "digest"
 RSpec.describe Omnizip::Formats::Xar do
   let(:fixtures_dir) { File.expand_path("../../../fixtures/xar", __dir__) }
 
+  # Inflate the TOC so examples assert on the XML the reference
+  # tools actually parse, not only on the Ruby reader.
+  def toc_xml(path)
+    bytes = File.binread(path)
+    header_size = bytes[4, 2].unpack1("n")
+    compressed_size = bytes[8, 8].unpack1("Q>")
+    Zlib::Inflate.inflate(bytes[header_size, compressed_size])
+  end
+
   describe ".create" do
     let(:temp_file) { Tempfile.new(["test", ".xar"]) }
     let(:output_path) { temp_file.path }
@@ -115,6 +124,44 @@ RSpec.describe Omnizip::Formats::Xar do
       end
 
       expect(File.exist?(output_path)).to be true
+    end
+
+    it "stores every entry as octet-stream with compression: :store" do
+      content = "store-only payload\n" * 40
+      described_class.create(output_path, compression: :store) do |xar|
+        xar.add_data("Distribution", content)
+        xar.add_data("PackageInfo", "<pkg-info/>\n")
+      end
+
+      toc = toc_xml(output_path)
+      encodings = toc.scan(/<encoding style=["']([^"']+)["']/).flatten
+      expect(encodings).to eq(["application/octet-stream"] * 2)
+      expect(toc).not_to include("application/x-gzip")
+
+      # Stored bytes are the plain payload: extraction round-trips.
+      distribution = described_class.list(output_path)
+        .find { |e| e.name == "Distribution" }
+      expect(distribution.size).to eq(content.bytesize)
+
+      extract_dir = Dir.mktmpdir("xar_store_extract")
+      begin
+        described_class.extract(output_path, extract_dir)
+        expect(File.binread(File.join(extract_dir, "Distribution"))).to eq(content)
+      ensure
+        FileUtils.rm_rf(extract_dir)
+      end
+    end
+
+    it "writes the big-endian header and zlib TOC the reference xar reads" do
+      described_class.create(output_path) { |xar| xar.add_data("f1", "hi") }
+
+      bytes = File.binread(output_path)
+      expect(bytes[0, 4]).to eq("xar!")
+      expect(bytes[4, 2].unpack1("n")).to eq(28)
+      expect(bytes[6, 2].unpack1("n")).to eq(1)
+
+      compressed_toc = bytes[28, bytes[8, 8].unpack1("Q>")]
+      expect(compressed_toc.getbyte(0)).to eq(0x78) # zlib, not raw deflate
     end
   end
 
@@ -259,6 +306,49 @@ RSpec.describe Omnizip::Formats::Xar do
 
       extracted_path = File.join(extract_dir, "test.txt")
       expect(File.stat(extracted_path).mode & 0o777).to eq(0o755)
+    end
+  end
+
+  # The reference oracle: /usr/bin/xar (macOS) is what a .pkg
+  # installer's payload reader follows. Skips where the tool is absent.
+  describe "reference xar tool compatibility" do
+    let(:temp_file) { Tempfile.new(["installer", ".pkg"]) }
+    let(:output_path) { temp_file.path }
+    let(:extract_dir) { Dir.mktmpdir("xar_tool_extract") }
+
+    after do
+      temp_file.close
+      temp_file.unlink
+      FileUtils.rm_rf(extract_dir)
+    end
+
+    it "lists and extracts a store-only archive" do
+      skip "system xar CLI not available" unless command_available?("xar")
+
+      content = "Distribution payload\n" * 20
+      described_class.create(output_path, compression: :store) do |xar|
+        xar.add_data("Distribution", content)
+        xar.add_data("PackageInfo", "<pkg-info/>\n")
+      end
+
+      expect(system("xar", "-t", "-f", output_path,
+                    out: File::NULL, err: File::NULL)).to be(true)
+      expect(system("xar", "-x", "-f", output_path, "-C", extract_dir,
+                    out: File::NULL, err: File::NULL)).to be(true)
+      expect(File.binread(File.join(extract_dir, "Distribution"))).to eq(content)
+    end
+
+    it "lists and extracts a default gzip archive" do
+      skip "system xar CLI not available" unless command_available?("xar")
+
+      content = "Distribution payload\n" * 20
+      described_class.create(output_path) do |xar|
+        xar.add_data("Distribution", content)
+      end
+
+      expect(system("xar", "-x", "-f", output_path, "-C", extract_dir,
+                    out: File::NULL, err: File::NULL)).to be(true)
+      expect(File.binread(File.join(extract_dir, "Distribution"))).to eq(content)
     end
   end
 end

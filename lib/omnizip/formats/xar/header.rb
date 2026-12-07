@@ -7,8 +7,8 @@ module Omnizip
       #
       # The XAR header is 28 bytes (or 64 bytes for extended format):
       # - Bytes 0-3:   Magic number (0x78617221 = "xar!")
-      # - Bytes 4-5:   Header size (little-endian)
-      # - Bytes 6-7:   Format version (little-endian)
+      # - Bytes 4-5:   Header size (big-endian)
+      # - Bytes 6-7:   Format version (big-endian)
       # - Bytes 8-15:  TOC compressed size (big-endian uint64)
       # - Bytes 16-23: TOC uncompressed size (big-endian uint64)
       # - Bytes 24-27: Checksum algorithm (big-endian uint32)
@@ -188,12 +188,17 @@ module Omnizip
 
         # Serialize header to binary
         #
+        # The XAR header stores header_size and version BIG-endian
+        # (Apple xar / libxar read them with be16toh) — the older
+        # little-endian encoding made the reference tool seek 7168
+        # bytes into the archive and reject it.
+        #
         # @return [String] Binary header data
         def to_bytes
           data = +""
           data << [@magic].pack("N")                    # 4 bytes, big-endian
-          data << [@header_size].pack("v")              # 2 bytes, little-endian
-          data << [@version].pack("v")                  # 2 bytes, little-endian
+          data << [@header_size].pack("n")              # 2 bytes, big-endian
+          data << [@version].pack("n")                  # 2 bytes, big-endian
           data << [@toc_compressed_size].pack("Q>")     # 8 bytes, big-endian
           data << [@toc_uncompressed_size].pack("Q>")   # 8 bytes, big-endian
           data << [@checksum_algorithm].pack("N")       # 4 bytes, big-endian

@@ -124,17 +124,23 @@ module Omnizip
       end
     end
 
-    desc "create OUTPUT INPUT...", "Create .7z or .rar archive"
+    desc "create OUTPUT INPUT...", "Create .7z, .rar or .xar/.pkg archive"
     long_desc <<~DESC
-      Create a .7z or .rar archive from files and directories.
+      Create a .7z, .rar or .xar/.pkg archive from files and directories.
 
-      OUTPUT is the path to the archive to create (.7z or .rar extension).
-      INPUT can be one or more files or directories to archive.
+      OUTPUT is the path to the archive to create (.7z, .rar, .xar or
+      .pkg extension). INPUT can be one or more files or directories to
+      archive.
 
       For split archives, OUTPUT should end with .001 (e.g., backup.7z.001).
 
       RAR5 archives are created using pure Ruby (no external tools needed).
       RAR5 currently supports individual files only (not directories).
+
+      XAR archives (macOS .pkg installers) default to gzip heap entries.
+      Pass --xar-compression store to store every entry verbatim
+      (application/octet-stream) — the layout macOS installers require
+      for the top-level Distribution/PackageInfo/Bom/Payload/Scripts.
 
       Examples:
 
@@ -163,9 +169,14 @@ module Omnizip
 
         $ omnizip archive create critical.rar data/ --rar-compression lzma \\
           --level 5 --password "Secure2025!" --recovery --recovery-percent 10
+
+        $ omnizip archive create installer.pkg Distribution PackageInfo \\
+          Bom Payload Scripts --xar-compression store
+
+        $ omnizip archive create data.xar files/ --xar-compression gzip
     DESC
     option :format, type: :string,
-                    desc: "Archive format (7z or rar, default: auto-detect from extension)"
+                    desc: "Archive format (7z, rar or xar, default: auto-detect from extension)"
     option :profile, type: :string,
                      desc: "Compression profile (fast, balanced, maximum, text, binary, archive, auto)"
     option :algorithm, type: :string, default: "lzma2",
@@ -186,6 +197,8 @@ module Omnizip
                          desc: "RAR version (4 or 5, default: 5 for pure Ruby)"
     option :rar_compression, type: :string, default: "store",
                              desc: "RAR compression method (store, lzma, auto)"
+    option :xar_compression, type: :string, default: "gzip",
+                             desc: "XAR entry compression (gzip, bzip2, lzma, xz, none, store)"
     option :include_mtime, type: :boolean, default: false,
                            desc: "Include modification time in RAR5 file headers"
     option :include_crc32, type: :boolean, default: false,
