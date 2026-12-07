@@ -38,10 +38,11 @@ module Omnizip
         # Filter IDs
         FILTER_LZMA2 = 0x21
 
-        # XZ spec: max valid prop is 40 (gives ~2GB dict)
-        # Cap at 40 to prevent memory exhaustion from malformed files
+        # XZ spec: max valid prop is 40; larger values are reserved and are
+        # capped at the largest legal dictionary size.
         MAX_DICT_PROP = 40
-        MAX_DICT_SIZE = 64 * 1024 * 1024 # 64MB practical limit
+        # XZ spec: the largest dictionary size is 4 GiB - 1 B.
+        MAX_DICT_SIZE = 0xFFFFFFFF
 
         # Accessor for new input after block (used by stream decoder for multi-block files)
         attr_reader :new_input_after_block
@@ -522,6 +523,29 @@ module Omnizip
           data.setbyte(offset + 3, (value >> 24) & 0xFF)
         end
 
+        # Declared dictionary size of an LZMA2 filter.
+        #
+        # The XZ spec encodes the size in the filter's one-byte properties
+        # field. Property 40 is the legal maximum and stands for UINT32_MAX
+        # (XZ Utils clamps it there rather than to 2^32).
+        #
+        # @param properties [String, nil] LZMA2 filter properties
+        # @return [Integer] Declared dictionary size in bytes
+        def lzma2_dict_size(properties)
+          dict_size = if properties&.bytesize&.positive?
+                        prop = [properties.getbyte(0), MAX_DICT_PROP].min
+                        Omnizip::Algorithms::LZMA2::Properties.decode_dict_size(prop)
+                      else
+                        8 * 1024 * 1024 # 8MB default
+                      end
+
+          DictionarySizeLimit.validate!(
+            dict_size,
+            format: "XZ LZMA2 filter",
+            maximum: MAX_DICT_SIZE,
+          )
+        end
+
         # Decode LZMA2 data with byte consumption tracking
         #
         # This method is used when compressed_size is not specified in the block header.
@@ -554,19 +578,7 @@ module Omnizip
           end
 
           properties = lzma2_filter[:properties]
-          # XZ spec: max valid prop is 40 (gives ~2GB dict)
-          # Cap at 40 to prevent memory exhaustion from malformed files
-          dict_size = if properties&.bytesize&.positive?
-                        prop = [properties.getbyte(0), MAX_DICT_PROP].min
-                        if prop.even?
-                          1 << ((prop / 2) + 12)
-                        else
-                          3 * (1 << (((prop - 1) / 2) + 11))
-                        end
-                      else
-                        8 * 1024 * 1024 # 8MB default
-                      end
-          dict_size = [dict_size, MAX_DICT_SIZE].min
+          dict_size = lzma2_dict_size(properties)
 
           # Create LZMA2 decoder with raw_mode for XZ format
           decoder = Omnizip::Implementations::XZUtils::LZMA2::Decoder.new(input_buffer,
@@ -596,30 +608,9 @@ module Omnizip
           # The filter properties byte contains the dictionary size encoding
           # We need to extract dict_size from properties if available, otherwise use a default
 
-          # Parse properties byte to get dict_size
-          # Properties byte format: (pb * 5 + lp) * 9 + lc for LZMA1
-          # For LZMA2, it encodes dictionary size directly
-          # Format: if d < 40: size = 2^((d/2) + 12) for even d, or 3 * 2^((d-1)/2 + 11) for odd d
-
-          # For now, use a reasonable default since the XZ spec doesn't require
-          # the dict_size to be specified in the filter properties for LZMA2
-          # The block header filter properties byte (0x08 in our test file) encodes dict_size
-          # Using the formula from XZ spec for LZMA2 dict_size encoding:
-          # prop 0x08 = 8 means: 2^((8/2) + 12) = 2^16 = 65536 bytes (if even)
-          # Wait, let me use the standard formula:
-          # If prop is even: dict_size = 2^((prop/2) + 12)
-          # If prop is odd: dict_size = 3 * 2^((prop-1)/2 + 11)
-          dict_size = if properties&.bytesize&.positive?
-                        prop = [properties.getbyte(0), MAX_DICT_PROP].min
-                        if prop.even?
-                          1 << ((prop / 2) + 12)
-                        else
-                          3 * (1 << (((prop - 1) / 2) + 11))
-                        end
-                      else
-                        8 * 1024 * 1024 # 8MB default
-                      end
-          dict_size = [dict_size, MAX_DICT_SIZE].min
+          # Parse the properties byte to get the declared dictionary size
+          # (see lzma2_dict_size) and honor it up to the format maximum.
+          dict_size = lzma2_dict_size(properties)
 
           # Create LZMA2 decoder with raw_mode for XZ format
           decoder = Omnizip::Implementations::XZUtils::LZMA2::Decoder.new(input_buffer,
