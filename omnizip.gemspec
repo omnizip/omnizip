@@ -40,7 +40,7 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "base64", "~> 0.3.0"
   spec.add_dependency "bindata", "~> 3.0.1"
-  spec.add_dependency "cabriolet", "~> 0.3.0"
+  spec.add_dependency "cabriolet", "~> 0.3.1"
   # The ffi binding of the cdylib (JRuby/TruffleRuby ship no Fiddle;
   # leptris-ruby precedent for the hard dep — those engines bundle
   # ffi, and MRI uses it only when fiddle is absent or
