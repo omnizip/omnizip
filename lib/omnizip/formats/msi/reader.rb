@@ -95,7 +95,7 @@ module Omnizip
           # Extract files from cabinets
           cabinets = @cab_extractor.extract_cabinets
           extracted_files = extract_from_cabinets(cabinets, output_dir,
-                                                   key_aliases: key_aliases)
+                                                  key_aliases: key_aliases)
 
           # Clean up temp cabinet files
           cleanup_cabinets(cabinets)
