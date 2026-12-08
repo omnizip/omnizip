@@ -52,10 +52,12 @@ module Omnizip
         #
         # @param path [String] Path to MSI file
         # @param output_dir [String] Output directory
+        # @param key_aliases [Boolean] Also link each file under its
+        #   File-table key (the cabinet's name for it)
         # @return [Array<String>] Extracted file paths
-        def extract(path, output_dir)
+        def extract(path, output_dir, key_aliases: false)
           open(path) do |reader|
-            reader.extract(output_dir)
+            reader.extract(output_dir, key_aliases: key_aliases)
             reader.files.map { |f| File.join(output_dir, f.path) }
           end
         end

@@ -84,13 +84,18 @@ module Omnizip
         # Extract all files to output directory
         #
         # @param output_dir [String] Output directory path
+        # @param key_aliases [Boolean] Also link each file under its
+        #   File-table key (the cabinet's name for it) next to the
+        #   installed file. Off by default: the plain output matches
+        #   lessmsi file for file.
         # @return [Array<String>] Extracted file paths
-        def extract(output_dir)
+        def extract(output_dir, key_aliases: false)
           FileUtils.mkdir_p(output_dir)
 
           # Extract files from cabinets
           cabinets = @cab_extractor.extract_cabinets
-          extracted_files = extract_from_cabinets(cabinets, output_dir)
+          extracted_files = extract_from_cabinets(cabinets, output_dir,
+                                                  key_aliases: key_aliases)
 
           # Clean up temp cabinet files
           cleanup_cabinets(cabinets)
@@ -236,7 +241,7 @@ module Omnizip
         # @param cabinets [Hash] Cabinet info from CabExtractor
         # @param output_dir [String] Output directory
         # @return [Array<String>] Extracted file paths
-        def extract_from_cabinets(cabinets, output_dir)
+        def extract_from_cabinets(cabinets, output_dir, key_aliases: false)
           require "cabriolet"
 
           extracted_files = []
@@ -278,11 +283,39 @@ module Omnizip
                 FileUtils.mkdir_p(File.dirname(target_path))
                 FileUtils.mv(temp_file, target_path)
                 extracted_files << target_path
+                # The key alias is a supplementary on-disk name only: the
+                # returned paths stay the installed ones.
+                if entry && key_aliases
+                  link_file_key_alias(entry, target_path)
+                end
               end
             end
           end
 
           extracted_files
+        end
+
+        # Cabinets store each file under its File-table key, which is
+        # also the name a raw-cabinet extraction exposes. Consumers are
+        # built against either name (Fontist formulas list cabinet keys
+        # like "adobedevanagari_regular.otf" while the installed name is
+        # "AdobeDevanagari-Regular.otf"), so the key is provided as a hard
+        # link next to the real file - a copy where links are unsupported.
+        def link_file_key_alias(entry, target_path)
+          key_name = File.basename(entry.file_key.to_s)
+          return nil if key_name.empty? || key_name.casecmp(File.basename(target_path)).zero?
+
+          key_path = File.join(File.dirname(target_path), key_name)
+          return nil if File.exist?(key_path)
+
+          link_or_copy(target_path, key_path)
+          key_path
+        end
+
+        def link_or_copy(target_path, key_path)
+          File.link(target_path, key_path)
+        rescue SystemCallError, NotImplementedError
+          FileUtils.cp(target_path, key_path)
         end
 
         # Clean up temporary cabinet files
