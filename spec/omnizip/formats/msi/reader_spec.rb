@@ -1,10 +1,52 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "tmpdir"
 
 RSpec.describe Omnizip::Formats::Msi::Reader do
   let(:fixtures_dir) { "spec/fixtures/lessmsi/MsiInput" }
   let(:msi_path) { "#{fixtures_dir}/putty-0.68-installer.msi" }
+
+  describe "#extract" do
+    let(:nunit_path) { "#{fixtures_dir}/NUnit-2.5.2.9222.msi" }
+
+    def logo_paths(reader, dir)
+      entry = reader.files.find { |f| f.file_key == "_LOGO" }
+      installed = File.join(dir, entry.path)
+      [installed, File.join(File.dirname(installed), "_LOGO")]
+    end
+
+    it "links each file under its File-table key on request" do
+      Dir.mktmpdir do |dir|
+        reader = described_class.new(nunit_path)
+        reader.open
+        begin
+          paths = reader.extract(dir, key_aliases: true)
+          installed, key_alias = logo_paths(reader, dir)
+
+          expect(File.binread(key_alias)).to eq(File.binread(installed))
+          expect(paths).to include(installed)
+        ensure
+          reader.close
+        end
+      end
+    end
+
+    it "keeps the plain output to the installed names by default" do
+      Dir.mktmpdir do |dir|
+        reader = described_class.new(nunit_path)
+        reader.open
+        begin
+          reader.extract(dir)
+          _installed, key_alias = logo_paths(reader, dir)
+
+          expect(File.exist?(key_alias)).to be(false)
+        ensure
+          reader.close
+        end
+      end
+    end
+  end
 
   describe "#initialize" do
     it "stores path" do
