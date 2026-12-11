@@ -8,10 +8,11 @@ require "omnizip/implementations/rust"
 # Archive-level tier across handlers: for every format where the Rust
 # reader's entry model MATCHES the Ruby handler's (verified here), list
 # (names) and read_entry ride the cdylib first and fall back to Ruby.
-# OLE is intentionally NOT wired: the Ruby reader lists top-level
-# entries while the Rust reader flattens the storage tree — wiring it
-# would change user-visible names, so the OLE handler stays pure-Ruby
-# (pinned below). RPM's tier assertions need dylib >= 0.21.112 (the
+# OLE list/read_entry intentionally stay pure-Ruby: the Ruby reader
+# lists top-level entries while the Rust reader flattens the storage
+# tree — wiring those would change user-visible names (pinned below).
+# OLE extraction DOES ride the tier: both sides write the same tree to
+# disk and no name crosses the API (parity pinned below). RPM's tier assertions need dylib >= 0.21.112 (the
 # './'-prefix normalization release); on older dylibs the rpm names
 # diverge and its specs skip.
 RSpec.describe "archive tier across handlers" do
@@ -146,5 +147,35 @@ RSpec.describe "archive tier across handlers" do
     # The tier CAN read OLE, but its full-tree naming must never leak
     # through the handler — the divergence is pinned, not fixed.
     expect(tier_names.sort).not_to eq(ruby_names.sort)
+  end
+
+  it "OLE extraction is tree-identical on the tier and in pure Ruby" do
+    skip "omnizip-ffi cdylib not built" if library.instance.nil?
+
+    # test.doc is the parity oracle: the pure-Ruby extractor cannot run
+    # oleWithDirs.ole — its duplicate directory entries crash
+    # extract_dirent on EEXIST.
+    path = fixture("ole/test.doc")
+    handler = Omnizip::ArchiveHandlers::OleHandler.new
+    Dir.mktmpdir do |tier_dir|
+      Dir.mktmpdir do |ruby_dir|
+        tier_files = handler.extract_to(path, tier_dir)
+        ENV["OMNIZIP_NO_RUST"] = "1"
+        begin
+          ruby_files = handler.extract_to(path, ruby_dir)
+        ensure
+          ENV.delete("OMNIZIP_NO_RUST")
+        end
+
+        rel = ->(base, list) {
+          list.map { |f| f.delete_prefix(base).delete_prefix("/") }.sort
+        }
+        expect(rel.call(tier_dir, tier_files)).to eq(rel.call(ruby_dir, ruby_files))
+        rel.call(tier_dir, tier_files).each do |name|
+          expect(File.binread(File.join(tier_dir, name)))
+            .to eq(File.binread(File.join(ruby_dir, name)))
+        end
+      end
+    end
   end
 end
