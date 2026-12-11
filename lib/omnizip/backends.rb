@@ -117,6 +117,30 @@ module Omnizip
         nil
       end
 
+      # MSI install-level tier: entry count and install paths, or nil
+      # when the Rust MSI surface is unavailable (no cdylib, an older
+      # cdylib, or any Rust error) — callers fall back to the Ruby
+      # `Formats::Msi` reader.
+      def msi_entry_paths(path)
+        Omnizip::Implementations::Rust::Msi.open(File.binread(path)) do |m|
+          return m.entry_paths
+        end
+      rescue Omnizip::Implementations::Rust::Msi::LibraryMissing,
+             Omnizip::Implementations::Rust::Error, StandardError
+        nil
+      end
+
+      # MSI extraction tier: returns the number of files written, or
+      # nil so the caller falls back to the Ruby reader.
+      def msi_extract_to_dir(path, output_dir)
+        Omnizip::Implementations::Rust::Msi.open(File.binread(path)) do |m|
+          return m.extract_to_dir(output_dir, msi_path: path)
+        end
+      rescue Omnizip::Implementations::Rust::Msi::LibraryMissing,
+             Omnizip::Implementations::Rust::Error, StandardError
+        nil
+      end
+
       # Whole-archive creation tier for XAR: returns the archive bytes
       # when the loaded cdylib carries the writer symbols, nil
       # otherwise (no cdylib, an older cdylib, or any Rust error) so

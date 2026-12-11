@@ -92,6 +92,17 @@ module Omnizip
         def extract(output_dir, key_aliases: false)
           FileUtils.mkdir_p(output_dir)
 
+          # The engine tier (ozip_msi_extract_to_dir): cabinet decode is
+          # the expensive half of MSI extraction, and the Rust engine
+          # resolves the same install paths. Key-alias linking is a
+          # Ruby-side feature, so those requests keep the Ruby flow.
+          unless key_aliases
+            tier = Omnizip::Backends.msi_extract_to_dir(@path, output_dir)
+            unless tier.nil?
+              return Dir.glob(File.join(output_dir, "**", "*")).select { |f| File.file?(f) }
+            end
+          end
+
           # Extract files from cabinets
           cabinets = @cab_extractor.extract_cabinets
           extracted_files = extract_from_cabinets(cabinets, output_dir,

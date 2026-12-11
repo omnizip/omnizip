@@ -23,6 +23,7 @@ module Omnizip
       autoload :FiddleLibrary, "omnizip/implementations/rust/fiddle_library"
       autoload :FfiLibrary, "omnizip/implementations/rust/ffi_library"
       autoload :Archive, "omnizip/implementations/rust/archive"
+      autoload :Msi, "omnizip/implementations/rust/msi"
     end
   end
 end

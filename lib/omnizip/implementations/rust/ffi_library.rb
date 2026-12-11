@@ -36,6 +36,19 @@ module Omnizip
           mod.attach_function :ozip_arch_read_entry,
                               %i[pointer size_t pointer], :pointer
           mod.attach_function :ozip_arch_close, [:pointer], :void
+          # Additive MSI install-level symbols: attached when present
+          # (same pattern as the XAR writer), #supports_msi? answers
+          # false when the loaded cdylib predates them.
+          begin
+            mod.attach_function :ozip_msi_open, %i[buffer_in size_t], :pointer
+            mod.attach_function :ozip_msi_count, [:pointer], :size_t
+            mod.attach_function :ozip_msi_entry_path, %i[pointer size_t], :pointer
+            mod.attach_function :ozip_msi_entry_size, %i[pointer size_t], :uint64
+            mod.attach_function :ozip_msi_extract_to_dir, %i[pointer string string], :long
+            mod.attach_function :ozip_msi_close, [:pointer], :void
+          rescue FFI::NotFoundError
+            nil
+          end
           # Additive XAR-writer symbols (store-only .pkg support): an
           # older cdylib lacks them, and attach_function raises
           # FFI::NotFoundError — swallowed here so the library still
@@ -134,6 +147,44 @@ module Omnizip
           raise Rust::Error, last_error if ptr.null?
 
           take(ptr, out_len.read_ulong)
+        end
+
+        def supports_msi?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_msi_open)
+        end
+
+        def msi_open(data)
+          ptr = mod.ozip_msi_open(data, data.bytesize)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def msi_count(handle)
+          mod.ozip_msi_count(handle)
+        end
+
+        def msi_entry_path(handle, index)
+          ptr = mod.ozip_msi_entry_path(handle, index)
+          ptr.null? ? nil : ptr.read_string
+        end
+
+        def msi_entry_size(handle, index)
+          mod.ozip_msi_entry_size(handle, index)
+        end
+
+        def msi_extract_to_dir(handle, output_dir, msi_path)
+          rc = mod.ozip_msi_extract_to_dir(
+            handle, output_dir, msi_path && !msi_path.to_s.empty? ? msi_path.to_s : nil
+          )
+          raise Rust::Error, last_error if rc.negative?
+
+          rc
+        end
+
+        def msi_close(handle)
+          mod.ozip_msi_close(handle)
         end
 
         def arch_close(handle)
