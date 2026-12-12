@@ -155,4 +155,52 @@ RSpec.describe Omnizip::Formats::Msi::Reader do
       end
     end
   end
+
+  describe "engine tier" do
+    # The Rust MSI surface (ozip_msi_*): install paths and whole-package
+    # extraction. Skipped without a cdylib carrying the symbols.
+    let(:library) { Omnizip::Implementations::Rust::Library }
+
+    def msi_surface?
+      (lib = library.instance) && lib.respond_to?(:supports_msi?) && lib.supports_msi?
+    end
+
+    def relative_files(base)
+      files = Dir.glob(File.join(base, "**", "*")).select { |f| File.file?(f) }
+      files.map { |f| f.delete_prefix(base).delete_prefix("/") }.sort
+    end
+
+    it "lists install paths on the tier" do
+      skip "omnizip-ffi cdylib without the MSI surface" unless msi_surface?
+
+      ruby_reader = Omnizip::Formats::Msi::Reader.new(msi_path).open
+      paths = Omnizip::Backends.msi_entry_paths(msi_path)
+      expect(paths.size).to eq(ruby_reader.files.size)
+      expect(paths.first).to eq(ruby_reader.files.first.path)
+    ensure
+      ruby_reader&.close
+    end
+
+    it "extracts tree-identical to the pure-Ruby flow", :msi_tier_parity do
+      skip "omnizip-ffi cdylib without the MSI surface" unless msi_surface?
+
+      Dir.mktmpdir do |tier_dir|
+        Dir.mktmpdir do |ruby_dir|
+          Omnizip::Formats::Msi::Reader.new(msi_path).open.extract(tier_dir)
+          ENV["OMNIZIP_NO_RUST"] = "1"
+          begin
+            Omnizip::Formats::Msi::Reader.new(msi_path).open.extract(ruby_dir)
+          ensure
+            ENV.delete("OMNIZIP_NO_RUST")
+          end
+
+          expect(relative_files(tier_dir)).to eq(relative_files(ruby_dir))
+          relative_files(tier_dir).each do |name|
+            expect(File.binread(File.join(tier_dir, name)))
+              .to eq(File.binread(File.join(ruby_dir, name)))
+          end
+        end
+      end
+    end
+  end
 end

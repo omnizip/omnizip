@@ -139,6 +139,66 @@ module Omnizip
             .call(handle)
         end
 
+        # ---- MSI install-level surface (MsiHandle) ----
+        #
+        # Additive symbols like the XAR writer: the probe is the gate.
+
+        def supports_msi?
+          return @supports_msi if defined?(@supports_msi)
+
+          @supports_msi = begin
+            @handle["ozip_msi_open"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def msi_open(data)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_msi_open"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+          ).call(Fiddle::Pointer[data], data.bytesize)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def msi_count(handle)
+          Fiddle::Function.new(@handle["ozip_msi_count"], [:voidp], Fiddle::TYPE_SIZE_T)
+            .call(handle)
+        end
+
+        def msi_entry_path(handle, index)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_msi_entry_path"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+          ).call(handle, index)
+          ptr.null? ? nil : ptr.to_s
+        end
+
+        def msi_entry_size(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_msi_entry_size"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+          ).call(handle, index)
+        end
+
+        def msi_extract_to_dir(handle, output_dir, msi_path)
+          rc = Fiddle::Function.new(
+            @handle["ozip_msi_extract_to_dir"], %i[voidp voidp voidp], Fiddle::TYPE_LONG
+          ).call(
+            handle,
+            Fiddle::Pointer[output_dir],
+            msi_path && !msi_path.to_s.empty? ? Fiddle::Pointer[msi_path.to_s] : nil,
+          )
+          raise Rust::Error, last_error if rc.negative?
+
+          rc
+        end
+
+        def msi_close(handle)
+          Fiddle::Function.new(@handle["ozip_msi_close"], [:voidp], Fiddle::TYPE_VOID)
+            .call(handle)
+        end
+
         # ---- XAR writer surface (store-only .pkg support) ----
         #
         # Additive symbols: an older cdylib simply lacks them, so the
