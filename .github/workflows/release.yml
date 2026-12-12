@@ -92,6 +92,12 @@ jobs:
           test "${#gems[@]}" -gt 0
           for gem in "${gems[@]}"; do
             echo "pushing $gem"
-            gem push "$gem"
+            out=$(gem push "$gem" 2>&1) || {
+              # A re-run of a partial push hits versions that already
+              # exist on rubygems — that is the SUCCESS state for them;
+              # anything else is a real failure.
+              echo "$out"
+              echo "$out" | grep -q "Repushing of gem" || exit 1
+            }
             sleep 2
           done
