@@ -165,6 +165,11 @@ RSpec.describe Omnizip::Formats::Msi::Reader do
       (lib = library.instance) && lib.respond_to?(:supports_msi?) && lib.supports_msi?
     end
 
+    def relative_files(base)
+      files = Dir.glob(File.join(base, "**", "*")).select { |f| File.file?(f) }
+      files.map { |f| f.delete_prefix(base).delete_prefix("/") }.sort
+    end
+
     it "lists install paths on the tier" do
       skip "omnizip-ffi cdylib without the MSI surface" unless msi_surface?
 
@@ -189,12 +194,8 @@ RSpec.describe Omnizip::Formats::Msi::Reader do
             ENV.delete("OMNIZIP_NO_RUST")
           end
 
-          rel = lambda { |base|
-            Dir.glob(File.join(base, "**", "*")).select { |f| File.file?(f) }
-                  .map { |f| f.delete_prefix(base).delete_prefix("/") }.sort
-          }
-          expect(rel.call(tier_dir)).to eq(rel.call(ruby_dir))
-          rel.call(tier_dir).each do |name|
+          expect(relative_files(tier_dir)).to eq(relative_files(ruby_dir))
+          relative_files(tier_dir).each do |name|
             expect(File.binread(File.join(tier_dir, name)))
               .to eq(File.binread(File.join(ruby_dir, name)))
           end
