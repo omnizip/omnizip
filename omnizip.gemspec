@@ -46,11 +46,11 @@ Gem::Specification.new do |spec|
   # ffi, and MRI uses it only when fiddle is absent or
   # OMNIZIP_BINDING=ffi).
   spec.add_dependency "ffi", "~> 1.17.4"
-  # The 0.8 line is required, not a preference: before 0.8 the :symbol
-  # attribute type is unregistered and `default:` lambdas are evaluated
+  # The current lutaml line is required, not a preference: before 0.8 the
+  # :symbol attribute type is unregistered and `default:` lambdas are evaluated
   # against the class, so ConversionOptions and ParallelOptions both fail
-  # to build. Floored at the latest patch of the line.
-  spec.add_dependency "lutaml-model", "~> 0.8.213"
+  # to build. lutaml 0.12.x is the renamed continuation of lutaml-model 0.8.x.
+  spec.add_dependency "lutaml", "~> 0.12.0"
   spec.add_dependency "marcel", "~> 2.1.0"
   spec.add_dependency "rexml", "~> 3.4.5"
 end
