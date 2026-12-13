@@ -44,7 +44,7 @@ Gem::Specification.new do |spec|
   # 0.8 is the floor, not a preference. Before it, the :symbol attribute type
   # is unregistered and `default:` lambdas are evaluated against the class,
   # so ConversionOptions and ParallelOptions both fail to build.
-  spec.add_dependency "lutaml-model", "~> 0.8"
+  spec.add_dependency "lutaml", "~> 0.12.0"
   spec.add_dependency "marcel", "~> 1.0"
   spec.add_dependency "rexml", "~> 3.3"
 end
