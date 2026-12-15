@@ -45,4 +45,15 @@ RSpec.describe Omnizip::Implementations::Rust::Archive do
     bytes = zip_bytes
     expect(ruby_reader_names(bytes)).to include("a.bin", "b.txt")
   end
+
+  it "reports entry sizes as integers (Fiddle u64 return type)" do
+    skip "omnizip-ffi cdylib not built" if library.instance.nil?
+
+    bytes = zip_bytes
+    described_class.open(bytes) do |arch|
+      names = arch.entry_names
+      expect(arch.entry_size(names.index("b.txt"))).to eq(18)
+      expect(arch.entry_size(names.index("a.bin"))).to eq(30_001)
+    end
+  end
 end
