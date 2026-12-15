@@ -48,18 +48,41 @@ module Omnizip
           targets = names.map { |name| safe_join(output_dir, name) }
           return nil if targets.any?(&:nil?)
 
+          dirs = directory_entries(names)
           written = []
           names.each_with_index do |_name, index|
             target = targets[index]
-            FileUtils.mkdir_p(File.dirname(target))
-            File.binwrite(target, archive.read_entry(index))
-            written << target
+            if dirs[index]
+              FileUtils.mkdir_p(target)
+            else
+              FileUtils.mkdir_p(File.dirname(target))
+              File.binwrite(target, archive.read_entry(index))
+              written << target
+            end
           end
           written
         end
       rescue Omnizip::Implementations::Rust::Archive::LibraryMissing,
              Omnizip::Implementations::Rust::Error, StandardError
         nil
+      end
+
+      # The archive tier lists storage (directory) entries as plain
+      # names with empty payloads — no trailing slash, so a storage
+      # cannot be told from an empty stream by its own entry alone. A
+      # name is a directory when it is an ancestor of another entry (or
+      # already ends in a slash); writing it as a file would collide
+      # with the children's mkdir_p (omnizip#166).
+      def directory_entries(names)
+        parents = {}
+        names.each do |name|
+          prefix = nil
+          name.split("/")[0...-1].each do |part|
+            prefix = prefix ? "#{prefix}/#{part}" : part
+            parents[prefix] = true
+          end
+        end
+        names.map { |name| name.end_with?("/") || parents.key?(name) }
       end
 
       def ruby_extract(path, output_dir)

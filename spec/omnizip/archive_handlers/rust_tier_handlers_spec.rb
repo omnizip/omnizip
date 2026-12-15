@@ -152,9 +152,6 @@ RSpec.describe "archive tier across handlers" do
   it "OLE extraction is tree-identical on the tier and in pure Ruby" do
     skip "omnizip-ffi cdylib not built" if library.instance.nil?
 
-    # test.doc is the parity oracle: the pure-Ruby extractor cannot run
-    # oleWithDirs.ole — its duplicate directory entries crash
-    # extract_dirent on EEXIST.
     path = fixture("ole/test.doc")
     handler = Omnizip::ArchiveHandlers::OleHandler.new
     Dir.mktmpdir do |tier_dir|
@@ -171,6 +168,37 @@ RSpec.describe "archive tier across handlers" do
           list.map { |f| f.delete_prefix(base).delete_prefix("/") }.sort
         }
         expect(rel.call(tier_dir, tier_files)).to eq(rel.call(ruby_dir, ruby_files))
+        rel.call(tier_dir, tier_files).each do |name|
+          expect(File.binread(File.join(tier_dir, name)))
+            .to eq(File.binread(File.join(ruby_dir, name)))
+        end
+      end
+    end
+  end
+
+  it "OLE extraction handles directory entries (oleWithDirs.ole, omnizip#166)" do
+    skip "omnizip-ffi cdylib not built" if library.instance.nil?
+
+    # The tier lists storages as plain names with empty payloads; they
+    # must be created as directories, not written as files (which used
+    # to collide with their children on EEXIST).
+    path = fixture("ole/oleWithDirs.ole")
+    handler = Omnizip::ArchiveHandlers::OleHandler.new
+    Dir.mktmpdir do |tier_dir|
+      Dir.mktmpdir do |ruby_dir|
+        tier_files = handler.extract_to(path, tier_dir)
+        ENV["OMNIZIP_NO_RUST"] = "1"
+        begin
+          ruby_files = handler.extract_to(path, ruby_dir)
+        ensure
+          ENV.delete("OMNIZIP_NO_RUST")
+        end
+
+        rel = ->(base, list) {
+          list.map { |f| f.delete_prefix(base).delete_prefix("/") }.sort
+        }
+        expect(rel.call(tier_dir, tier_files)).to eq(rel.call(ruby_dir, ruby_files))
+        expect(File.directory?(File.join(tier_dir, "dir1"))).to be true
         rel.call(tier_dir, tier_files).each do |name|
           expect(File.binread(File.join(tier_dir, name)))
             .to eq(File.binread(File.join(ruby_dir, name)))
