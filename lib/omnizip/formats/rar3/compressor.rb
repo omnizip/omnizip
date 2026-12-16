@@ -63,7 +63,10 @@ module Omnizip
         # @param level [Integer] The compression level
         # @return [String] The compressed data
         def compress_deflate(data, level:)
-          Zlib::Deflate.deflate(data, level)
+          rust_level = level.to_i.negative? ? 6 : level.to_i.clamp(0, 9)
+          Backends.compress("zlib", data, rust_level) do
+            Zlib::Deflate.deflate(data, level)
+          end
         end
       end
     end

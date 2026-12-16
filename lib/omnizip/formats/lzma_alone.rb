@@ -64,14 +64,17 @@ module Omnizip
         # @option options [Boolean] :picky If true, reject files unlikely to be .lzma (default: false)
         # @return [String, nil] Decompressed data (if output is nil)
         def decompress(input, output = nil, options = {})
-          data = Omnizip::IO::Source.for(input).read
+          data = (Omnizip::IO::Source.for(input).read || "").b
 
-          # Decode using LzmaAloneDecoder
-          decoder = Omnizip::Algorithms::LZMA::LzmaAloneDecoder.new(
-            StringIO.new(data),
-            options,
-          )
-          result = decoder.decode_stream
+          result = Backends.decompress(
+            "lzma-alone", data, Backends::UNKNOWN_LENGTH
+          ) do
+            decoder = Omnizip::Algorithms::LZMA::LzmaAloneDecoder.new(
+              StringIO.new(data),
+              options,
+            )
+            decoder.decode_stream
+          end
 
           if output
             Omnizip::IO::Sink.for(output).write(result)
@@ -94,7 +97,7 @@ module Omnizip
         # @param output_io [IO] Output stream
         # @param options [Hash] Compression options
         def compress_stream(input_io, output_io, options = {})
-          input_data = input_io.read
+          input_data = (input_io.read || "").b
 
           # Get encoding parameters
           lc = options[:lc] || 3
@@ -103,21 +106,22 @@ module Omnizip
           dict_size = options[:dict_size] || (8 * 1024 * 1024)
           uncompressed_size = options[:uncompressed_size] || input_data.bytesize
 
-          # Encode properties byte
-          prop_byte = (((pb * 5) + lp) * 9) + lc
+          codec = "lzma-alone:lc=#{lc},lp=#{lp},pb=#{pb}," \
+                  "dict=#{dict_size},size=#{uncompressed_size}"
+          output_io.write(
+            Backends.compress(codec, input_data, 5) do
+              # Encode properties byte
+              prop_byte = (((pb * 5) + lp) * 9) + lc
 
-          # Write header
-          output_io.write([prop_byte].pack("C"))
-          output_io.write([dict_size].pack("V"))
-          output_io.write([uncompressed_size].pack("Q<"))
+              body = Algorithms::LZMA::Lzma1Encoder
+                .new(dict_size: dict_size, lc: lc, lp: lp, pb: pb)
+                .encode(input_data)
 
-          # Raw LZMA1 body. The header carries the uncompressed size,
-          # but the EOPM is still emitted: the format permits it with
-          # a known size and it lets size-agnostic decoders stop too.
-          body = Algorithms::LZMA::Lzma1Encoder
-            .new(dict_size: dict_size, lc: lc, lp: lp, pb: pb)
-            .encode(input_data)
-          output_io.write(body)
+              [
+                prop_byte, dict_size, uncompressed_size
+              ].pack("CVQ<") + body
+            end,
+          )
         end
 
         # Decompress LZMA_Alone stream
@@ -128,19 +132,46 @@ module Omnizip
         # @return [Hash] Metadata (lc, lp, pb, dict_size, uncompressed_size)
         def decompress_stream(input_io, output_io, options = {})
           output_io.set_encoding(Encoding::BINARY)
-          decoder = Omnizip::Algorithms::LZMA::LzmaAloneDecoder.new(input_io,
-                                                                    options)
-          result = decoder.decode_stream
+          input_data = (input_io.read || "").b
+          fallback_meta = nil
+
+          result = Backends.decompress(
+            "lzma-alone", input_data, Backends::UNKNOWN_LENGTH
+          ) do
+            decoder = Omnizip::Algorithms::LZMA::LzmaAloneDecoder.new(
+              StringIO.new(input_data), options
+            )
+            data = decoder.decode_stream
+            fallback_meta = {
+              lc: decoder.lc,
+              lp: decoder.lp,
+              pb: decoder.pb,
+              dict_size: decoder.dict_size,
+              uncompressed_size: decoder.uncompressed_size,
+            }
+            data
+          end
 
           output_io.write(result)
+          fallback_meta || header_metadata(input_data)
+        end
 
-          # Return metadata
+        private
+
+        # Parse the 13-byte .lzma header into the metadata hash
+        # returned by decompress_stream (native decode path).
+        def header_metadata(data)
+          prop = data.getbyte(0) || 0
+          lc = prop % 9
+          remainder = prop / 9
+          lp = remainder % 5
+          pb = remainder / 5
           {
-            lc: decoder.lc,
-            lp: decoder.lp,
-            pb: decoder.pb,
-            dict_size: decoder.dict_size,
-            uncompressed_size: decoder.uncompressed_size,
+            lc: lc,
+            lp: lp,
+            pb: pb,
+            dict_size: data.byteslice(1, 4).unpack1("V"),
+            uncompressed_size: data.byteslice(5, 8).unpack1("Q<"),
           }
         end
       end

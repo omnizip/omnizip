@@ -95,10 +95,18 @@ module Omnizip
           # The old implementation layered zlib's own GZIP wrapper
           # under this header (a second 1F 8B magic) — the gem's
           # reader tolerated it, but every standard gzip tool
-          # rejected the output. Raw-window mode emits bare DEFLATE.
-          deflate = Zlib::Deflate.new(level, -Zlib::MAX_WBITS)
-          output_io.write(deflate.deflate(input_data, Zlib::FINISH))
-          deflate.close
+          # rejected the output. Raw-window mode emits bare DEFLATE;
+          # the Rust tier speaks raw deflate as "deflate".
+          rust_level = level.negative? ? 6 : level.clamp(0, 9)
+          raw = Backends.compress("deflate", input_data, rust_level) do
+            deflate = Zlib::Deflate.new(level, -Zlib::MAX_WBITS)
+            begin
+              deflate.deflate(input_data, Zlib::FINISH)
+            ensure
+              deflate.close
+            end
+          end
+          output_io.write(raw)
 
           # Write GZIP footer
           write_footer(output_io, input_data)
@@ -224,7 +232,7 @@ module Omnizip
         # @param output [IO] Output stream
         # @param uncompressed_data [String] Original uncompressed data
         def write_footer(output, uncompressed_data)
-          crc32 = Zlib.crc32(uncompressed_data)
+          crc32 = Checksums::Crc32.calculate(uncompressed_data)
           size = uncompressed_data.bytesize & 0xFFFFFFFF
 
           footer = [crc32, size].pack("VV")

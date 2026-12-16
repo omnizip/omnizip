@@ -96,6 +96,129 @@ module Omnizip
         end
       end
 
+      # Ruby-compatible filter (BCJ/delta) tier. `encode` true runs
+      # the forward transform, false the inverse; `position` is the
+      # stream offset for BCJ filters. The block is the pure-Ruby
+      # reference path. Returns nil from `filter` only when the caller
+      # needs to signal unavailability (not used by the block API).
+      def filter(name, encode, data, position = 0, &ruby_core)
+        backend = filter_library
+        return yield if backend.nil?
+
+        begin
+          backend.filter_apply(name, encode, data, position)
+        rescue Implementations::Rust::Error => e
+          raise Omnizip::CompressionError, e.message if forced_rust?
+
+          warn_filter_error("filter", e) if ENV["OMNIZIP_BACKEND_DEBUG"]
+          yield
+        end
+      end
+
+      # 7z BCJ2 standard four-stream decode.
+      def bcj2_decode(streams, position: 0, expected_size: nil, &ruby_core)
+        backend = filter_library
+        return yield if backend.nil?
+
+        begin
+          backend.bcj2_decode(
+            streams.main, streams.call, streams.jump, streams.rc,
+            position, expected_size || 0
+          )
+        rescue Implementations::Rust::Error => e
+          raise Omnizip::DecompressionError, e.message if forced_rust?
+
+          warn_filter_error("bcj2", e) if ENV["OMNIZIP_BACKEND_DEBUG"]
+          yield
+        end
+      end
+
+      # Stateful XZ delta handle helpers. `xz_delta_new` returns a
+      # handle when the Rust tier is available, else nil (callers keep
+      # their Ruby history). Process/reset/close return nil when no
+      # handle is passed.
+      def xz_delta_new(distance)
+        lib = filter_library
+        return nil if lib.nil?
+
+        lib.xz_delta_new(distance)
+      rescue Implementations::Rust::Error => e
+        raise Omnizip::CompressionError, e.message if forced_rust?
+
+        nil
+      end
+
+      def xz_delta_process(handle, encode, data)
+        lib = filter_library
+        return nil if lib.nil? || handle.nil?
+
+        lib.xz_delta_process(handle, encode, data)
+      end
+
+      def xz_delta_reset(handle)
+        lib = filter_library
+        return if lib.nil? || handle.nil?
+
+        lib.xz_delta_reset(handle)
+      end
+
+      def xz_delta_close(handle)
+        lib = filter_library
+        return if lib.nil? || handle.nil?
+
+        lib.xz_delta_close(handle)
+      rescue Implementations::Rust::Error, StandardError
+        nil
+      end
+
+      # Whether the Rust tier can decode LZMA2 streams while reporting
+      # the consumed compressed length (XZ block-boundary tracking).
+      def lzma2_decode_available?
+        return false if ENV["OMNIZIP_NO_RUST"] == "1"
+
+        mode = ENV.fetch("OMNIZIP_BACKEND", "auto")
+        return false if mode == "ruby"
+
+        lib = Implementations::Rust::Library.instance
+        ok = !lib.nil? && lib.supports_lzma2_decode?
+        return ok if ok
+        return false unless mode == "rust"
+
+        raise Omnizip::CompressionError,
+              "omnizip: rust lzma2 decode backend unavailable"
+      end
+
+      # Decode a raw/standalone LZMA2 stream, returning [output,
+      # consumed_bytes] or nil when the native tier is unavailable or
+      # failed in auto mode (callers fall back to the Ruby core).
+      def lzma2_decode(data, standalone:, dict_size:)
+        lib = Implementations::Rust::Library.instance
+        return nil if lib.nil? || !lib.supports_lzma2_decode?
+
+        lib.lzma2_decode(standalone, dict_size, data)
+      rescue Implementations::Rust::Error => e
+        raise Omnizip::DecompressionError, e.message if forced_rust?
+
+        warn_filter_error("lzma2", e) if ENV["OMNIZIP_BACKEND_DEBUG"]
+        nil
+      end
+
+      # CRC state update (raw pre-final-XOR value). The block is the
+      # Ruby per-byte fallback.
+      def checksum_update(codec, state, data, &ruby_core)
+        lib = checksum_library
+        return yield if lib.nil?
+
+        begin
+          lib.checksum_update(codec, state, data)
+        rescue Implementations::Rust::Error => e
+          raise Omnizip::CompressionError, e.message if forced_rust?
+
+          warn_filter_error(codec, e) if ENV["OMNIZIP_BACKEND_DEBUG"]
+          yield
+        end
+      end
+
       # Whole-archive tier helpers: nil means "Rust unavailable or
       # entry not found — caller falls back to the Ruby reader".
       # Encrypted formats (rar, 7z) pass password:.
@@ -170,6 +293,42 @@ module Omnizip
       end
 
       private
+
+      def forced_rust?
+        ENV.fetch("OMNIZIP_BACKEND", "auto") == "rust"
+      end
+
+      def filter_library
+        return nil if ENV["OMNIZIP_NO_RUST"] == "1"
+
+        mode = ENV.fetch("OMNIZIP_BACKEND", "auto")
+        return nil if mode == "ruby"
+
+        lib = Implementations::Rust::Library.instance
+        return lib if lib&.supports_filters?
+        return nil unless mode == "rust"
+
+        raise Omnizip::CompressionError,
+              "omnizip: rust filter backend unavailable"
+      end
+
+      def checksum_library
+        return nil if ENV["OMNIZIP_NO_RUST"] == "1"
+
+        mode = ENV.fetch("OMNIZIP_BACKEND", "auto")
+        return nil if mode == "ruby"
+
+        lib = Implementations::Rust::Library.instance
+        return lib if lib&.supports_checksums?
+        return nil unless mode == "rust"
+
+        raise Omnizip::CompressionError,
+              "omnizip: rust checksum backend unavailable"
+      end
+
+      def warn_filter_error(name, error)
+        warn "omnizip: rust #{name} failed (#{error.message}); using ruby"
+      end
 
       def backend_rust
         RustBackend

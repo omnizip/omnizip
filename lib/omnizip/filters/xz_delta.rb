@@ -85,6 +85,12 @@ module Omnizip
         # Initialize state (matches XZ Utils lzma_delta_coder_init)
         @pos = 0
         @history = ("\x00" * HISTORY_SIZE).b
+        @native_handle = Backends.xz_delta_new(@distance)
+        if @native_handle
+          ObjectSpace.define_finalizer(
+            self, self.class.finalizer_for(@native_handle)
+          )
+        end
       end
 
       # Encode (preprocess) data by computing forward differences.
@@ -101,6 +107,7 @@ module Omnizip
       # @return [String] Encoded binary data
       def encode(data)
         return data.dup.b if data.empty?
+        return Backends.xz_delta_process(@native_handle, true, data) if @native_handle
 
         result = data.dup.b
         data.bytes.each_with_index do |byte, i|
@@ -133,6 +140,7 @@ module Omnizip
       # @return [String] Decoded binary data
       def decode(data)
         return data.dup.b if data.empty?
+        return Backends.xz_delta_process(@native_handle, false, data) if @native_handle
 
         result = data.dup.b
         data.bytes.each_with_index do |byte, i|
@@ -161,6 +169,17 @@ module Omnizip
       def reset
         @pos = 0
         @history = ("\x00" * HISTORY_SIZE).b
+        Backends.xz_delta_reset(@native_handle) if @native_handle
+      end
+
+      # Finalizer callback for a native delta handle. Defined as a
+      # class method so the proc does not capture the filtered object.
+      def self.finalizer_for(handle)
+        proc do
+          Omnizip::Backends.xz_delta_close(handle)
+        rescue StandardError
+          nil
+        end
       end
 
       class << self

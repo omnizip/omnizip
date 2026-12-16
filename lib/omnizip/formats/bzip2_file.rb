@@ -68,26 +68,15 @@ module Omnizip
 
           input_data = input_io.read
 
-          # Write BZIP2 header
-          write_header(output_io, level)
-
-          # Get BZip2 algorithm
+          # BZip2's algorithm emits the complete framed stream
+          # ("BZh" + block size + blocks + end marker), so the file
+          # wrapper must not prepend a second header.
           bzip2 = AlgorithmRegistry.get(:bzip2).new
-
-          # Compress data
-          compressed_io = StringIO.new
-          compressed_io.set_encoding(Encoding::BINARY)
-
           bzip2.compress(
             StringIO.new(input_data),
-            compressed_io,
+            output_io,
             build_compression_options(level),
           )
-
-          # Write compressed data
-          compressed_io.rewind
-          compressed_data = compressed_io.read
-          output_io.write(compressed_data)
         end
 
         # Decompress BZIP2 stream
@@ -95,19 +84,18 @@ module Omnizip
         # @param input_io [IO] Input stream
         # @param output_io [IO] Output stream
         def decompress_stream(input_io, output_io)
-          # Read and verify header
-          read_header(input_io)
+          input_data = input_io.read
 
-          # Get BZip2 algorithm
+          # Validate the header without consuming the framed stream
+          # that BZip2's decoder (and the Rust tier) expects whole.
+          read_header(StringIO.new(input_data))
+
           bzip2 = AlgorithmRegistry.get(:bzip2).new
-
-          # Decompress data
           decompressed_io = StringIO.new
           decompressed_io.set_encoding(Encoding::BINARY)
 
-          bzip2.decompress(input_io, decompressed_io)
+          bzip2.decompress(StringIO.new(input_data), decompressed_io)
 
-          # Write decompressed data
           decompressed_io.rewind
           output_io.write(decompressed_io.read)
         end

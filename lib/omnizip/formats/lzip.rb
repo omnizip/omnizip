@@ -74,14 +74,17 @@ module Omnizip
         # @option options [Boolean] :concatenated If true, decode concatenated .lz members (default: false)
         # @return [String, nil] Decompressed data (if output is nil)
         def decompress(input, output = nil, options = {})
-          data = Omnizip::IO::Source.for(input).read
+          data = (Omnizip::IO::Source.for(input).read || "").b
 
-          # Decode using LzipDecoder
-          decoder = Omnizip::Algorithms::LZMA::LzipDecoder.new(
-            StringIO.new(data),
-            options,
-          )
-          result = decoder.decode_stream
+          result = Backends.decompress(
+            "lzip", data, Backends::UNKNOWN_LENGTH
+          ) do
+            decoder = Omnizip::Algorithms::LZMA::LzipDecoder.new(
+              StringIO.new(data),
+              options,
+            )
+            decoder.decode_stream
+          end
 
           if output
             Omnizip::IO::Sink.for(output).write(result)
@@ -104,26 +107,26 @@ module Omnizip
         # @param output_io [IO] Output stream
         # @param options [Hash] Compression options
         def compress_stream(input_io, output_io, options = {})
-          input = input_io.read
+          input = (input_io.read || "").b
 
-          # Version-1 member: magic + version + dict-size byte, LZMA1
-          # body (EOPM-terminated), 20-byte trailer (CRC32 + data
-          # size + member size). The dictionary byte uses lzip's
-          # 5-bit exponent / 3-bit fraction encoding; 4 MiB is the
-          # typical default.
-          output_io.write(MAGIC)
-          output_io.write([1].pack("C"))
-          output_io.write([22].pack("C")) # 2^22 = 4 MiB, no fraction
+          output_io.write(
+            Backends.compress("lzip", input, 5) do
+              # Version-1 member: magic + version + dict-size byte, LZMA1
+              # body (EOPM-terminated), 20-byte trailer (CRC32 + data
+              # size + member size). The dictionary byte uses lzip's
+              # 5-bit exponent / 3-bit fraction encoding; 4 MiB is the
+              # typical default.
+              dict_size = options.fetch(:dict_size, 8 * 1024 * 1024)
+              body = Algorithms::LZMA::Lzma1Encoder
+                .new(dict_size: dict_size).encode(input)
+              member_size = 6 + body.bytesize + 20
 
-          dict_size = options.fetch(:dict_size, 8 * 1024 * 1024)
-          body = Algorithms::LZMA::Lzma1Encoder
-            .new(dict_size: dict_size).encode(input)
-
-          member_size = 6 + body.bytesize + 20
-          output_io.write(body)
-          output_io.write([Checksums::Crc32.calculate(input)].pack("V"))
-          output_io.write([input.bytesize].pack("Q<"))
-          output_io.write([member_size].pack("Q<"))
+              MAGIC + [1, 22].pack("CC") + body +
+                [Checksums::Crc32.calculate(input)].pack("V") +
+                [input.bytesize].pack("Q<") +
+                [member_size].pack("Q<")
+            end,
+          )
         end
 
         # Decompress LZIP stream
@@ -134,18 +137,26 @@ module Omnizip
         # @return [Hash] Metadata (version, dict_size, member_size)
         def decompress_stream(input_io, output_io, options = {})
           output_io.set_encoding(Encoding::BINARY)
-          decoder = Omnizip::Algorithms::LZMA::LzipDecoder.new(input_io,
-                                                               options)
-          result = decoder.decode_stream
+          input_data = (input_io.read || "").b
+          fallback_meta = nil
+
+          result = Backends.decompress(
+            "lzip", input_data, Backends::UNKNOWN_LENGTH
+          ) do
+            decoder = Omnizip::Algorithms::LZMA::LzipDecoder.new(
+              StringIO.new(input_data), options
+            )
+            data = decoder.decode_stream
+            fallback_meta = {
+              version: decoder.version,
+              dict_size: decoder.dict_size,
+              member_size: decoder.member_size,
+            }
+            data
+          end
 
           output_io.write(result)
-
-          # Return metadata
-          {
-            version: decoder.version,
-            dict_size: decoder.dict_size,
-            member_size: decoder.member_size,
-          }
+          fallback_meta || lzip_metadata(input_data)
         end
 
         # Detect if data is LZIP format
@@ -154,6 +165,21 @@ module Omnizip
         # @return [Boolean] true if data has LZIP magic bytes
         def lzip_file?(data)
           data.start_with?(MAGIC)
+        end
+
+        private
+
+        def lzip_metadata(data)
+          version = data.getbyte(4) || 0
+          byte = data.getbyte(5) || 0
+          b2log = byte & 0x1F
+          frac = byte >> 5
+          dict_size = (1 << b2log) - (frac << (b2log - 4))
+          {
+            version: version,
+            dict_size: dict_size,
+            member_size: data.bytesize,
+          }
         end
       end
     end

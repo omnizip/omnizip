@@ -651,6 +651,158 @@ module Omnizip
             @handle["ozip_rar4_writer_close"], [:voidp], Fiddle::TYPE_VOID
           ).call(handle)
         end
+
+        # ---- Ruby-compatible filter / checksum surface ----
+        # Additive symbols: the probes are the capability gate for
+        # older cdylibs.
+
+        def supports_filters?
+          return @supports_filters if defined?(@supports_filters)
+
+          @supports_filters = begin
+            @handle["ozip_filter"]
+            @handle["ozip_bcj2_decode"]
+            @handle["ozip_xz_delta_new"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def supports_checksums?
+          return @supports_checksums if defined?(@supports_checksums)
+
+          @supports_checksums = begin
+            @handle["ozip_checksum_update"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def supports_lzma2_decode?
+          return @supports_lzma2_decode if defined?(@supports_lzma2_decode)
+
+          @supports_lzma2_decode = begin
+            @handle["ozip_lzma2_decode"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def lzma2_decode(standalone, dict_size, data)
+          consumed = [0].pack("Q")
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_lzma2_decode"],
+            %i[int long_long voidp size_t voidp voidp],
+            Fiddle::TYPE_VOIDP,
+          ).call(
+            standalone ? 1 : 0,
+            dict_size.to_i,
+            data.empty? ? nil : Fiddle::Pointer[data],
+            data.bytesize,
+            consumed,
+            out_len,
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          [take(ptr, out_len.unpack1("Q")), consumed.unpack1("Q")]
+        end
+
+        def filter_apply(name, encode, data, position)
+          out_len = [0].pack("Q")
+          input_ptr = data.empty? ? nil : Fiddle::Pointer[data]
+          ptr = Fiddle::Function.new(
+            @handle["ozip_filter"],
+            %i[voidp int long_long voidp size_t voidp],
+            Fiddle::TYPE_VOIDP,
+          ).call(
+            Fiddle::Pointer[name.to_s],
+            encode ? 1 : 0,
+            position.to_i,
+            input_ptr,
+            data.bytesize,
+            out_len,
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def bcj2_decode(main, call_stream, jump, rc, position, expected_size)
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_bcj2_decode"],
+            %i[voidp size_t voidp size_t voidp size_t voidp size_t long_long size_t voidp],
+            Fiddle::TYPE_VOIDP,
+          ).call(
+            main.empty? ? nil : Fiddle::Pointer[main], main.bytesize,
+            call_stream.empty? ? nil : Fiddle::Pointer[call_stream], call_stream.bytesize,
+            jump.empty? ? nil : Fiddle::Pointer[jump], jump.bytesize,
+            rc.empty? ? nil : Fiddle::Pointer[rc], rc.bytesize,
+            position.to_i,
+            expected_size.to_i,
+            out_len
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def xz_delta_new(distance)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_xz_delta_new"], [:int], Fiddle::TYPE_VOIDP
+          ).call(distance.to_i)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def xz_delta_process(handle, encode, data)
+          out_len = [0].pack("Q")
+          input_ptr = data.empty? ? nil : Fiddle::Pointer[data]
+          ptr = Fiddle::Function.new(
+            @handle["ozip_xz_delta_process"],
+            %i[voidp int voidp size_t voidp],
+            Fiddle::TYPE_VOIDP,
+          ).call(handle, encode ? 1 : 0, input_ptr, data.bytesize, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def xz_delta_reset(handle)
+          Fiddle::Function.new(
+            @handle["ozip_xz_delta_reset"], [:voidp], Fiddle::TYPE_VOID
+          ).call(handle)
+        end
+
+        def xz_delta_close(handle)
+          Fiddle::Function.new(
+            @handle["ozip_xz_delta_close"], [:voidp], Fiddle::TYPE_VOID
+          ).call(handle)
+        end
+
+        def checksum_update(name, state, data)
+          state_bytes = [state].pack("Q<")
+          out_bytes = "\0" * 8
+          rc = Fiddle::Function.new(
+            @handle["ozip_checksum_update"],
+            %i[voidp voidp voidp size_t voidp],
+            Fiddle::TYPE_INT,
+          ).call(
+            Fiddle::Pointer[name.to_s],
+            state_bytes,
+            data.empty? ? nil : Fiddle::Pointer[data],
+            data.bytesize,
+            out_bytes,
+          )
+          raise Rust::Error, last_error unless rc.zero?
+
+          out_bytes.unpack1("Q<")
+        end
       end
     end
   end

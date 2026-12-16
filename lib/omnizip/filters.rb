@@ -16,5 +16,6 @@ module Omnizip
     autoload :BcjSparc, "omnizip/filters/bcj_sparc"
     autoload :BcjIa64, "omnizip/filters/bcj_ia64"
     autoload :Delta, "omnizip/filters/delta"
+    autoload :XzDeltaFilter, "omnizip/filters/xz_delta"
   end
 end

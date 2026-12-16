@@ -46,40 +46,42 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Encoded binary data
       def encode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-sparc", true, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        pc = position - INSTRUCTION_SIZE
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          pc = position - INSTRUCTION_SIZE
 
-        while i < size
-          instruction = extract_uint32_be(result, i)
-          pc += INSTRUCTION_SIZE
+          while i < size
+            instruction = extract_uint32_be(result, i)
+            pc += INSTRUCTION_SIZE
 
-          # Check for CALL or BA instruction
-          # The check is based on specific bit patterns in SPARC ISA
-          test_val = instruction + (5 << 29)
-          test_val ^= 7 << 29
-          test_val += FLAG
+            # Check for CALL or BA instruction
+            # The check is based on specific bit patterns in SPARC ISA
+            test_val = instruction + (5 << 29)
+            test_val ^= 7 << 29
+            test_val += FLAG
 
-          if test_val.nobits?(0 - (FLAG << 1))
-            # Extract 22-bit offset (bits 0-21) or 30-bit for CALL
-            offset = (instruction << 2) & OFFSET_MASK
+            if test_val.nobits?(0 - (FLAG << 1))
+              # Extract 22-bit offset (bits 0-21) or 30-bit for CALL
+              offset = (instruction << 2) & OFFSET_MASK
 
-            # Convert to absolute address
-            absolute = offset + pc
+              # Convert to absolute address
+              absolute = offset + pc
 
-            # Encode back
-            new_instruction = (absolute & OFFSET_MASK) >> 2
-            new_instruction |= 1 << 30
-            write_uint32_be(result, i, new_instruction)
+              # Encode back
+              new_instruction = (absolute & OFFSET_MASK) >> 2
+              new_instruction |= 1 << 30
+              write_uint32_be(result, i, new_instruction)
+            end
+
+            i += INSTRUCTION_SIZE
           end
 
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       # Decode (postprocess) SPARC executable data after decompression.
@@ -91,39 +93,41 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Decoded binary data
       def decode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-sparc", false, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        pc = position - INSTRUCTION_SIZE
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          pc = position - INSTRUCTION_SIZE
 
-        while i < size
-          instruction = extract_uint32_be(result, i)
-          pc += INSTRUCTION_SIZE
+          while i < size
+            instruction = extract_uint32_be(result, i)
+            pc += INSTRUCTION_SIZE
 
-          # Check for processed instruction pattern
-          test_val = instruction + (5 << 29)
-          test_val ^= 7 << 29
-          test_val += FLAG
+            # Check for processed instruction pattern
+            test_val = instruction + (5 << 29)
+            test_val ^= 7 << 29
+            test_val += FLAG
 
-          if test_val.nobits?(0 - (FLAG << 1))
-            # Extract absolute address
-            absolute = (instruction << 2) & OFFSET_MASK
+            if test_val.nobits?(0 - (FLAG << 1))
+              # Extract absolute address
+              absolute = (instruction << 2) & OFFSET_MASK
 
-            # Convert to relative offset
-            offset = absolute - pc
+              # Convert to relative offset
+              offset = absolute - pc
 
-            # Encode back
-            new_instruction = (offset & OFFSET_MASK) >> 2
-            new_instruction |= 1 << 30
-            write_uint32_be(result, i, new_instruction)
+              # Encode back
+              new_instruction = (offset & OFFSET_MASK) >> 2
+              new_instruction |= 1 << 30
+              write_uint32_be(result, i, new_instruction)
+            end
+
+            i += INSTRUCTION_SIZE
           end
 
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       class << self

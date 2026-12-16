@@ -53,9 +53,14 @@ module Omnizip
       # @param data [String] binary string to process
       # @return [self] for method chaining
       def update(data)
-        data.each_byte do |byte|
-          @value = process_byte(@value, byte)
-        end
+        name = native_codec_name
+        @value = if name
+                   Backends.checksum_update(name, @value, data) do
+                     ruby_update(data)
+                   end
+                 else
+                   ruby_update(data)
+                 end
         self
       end
 
@@ -89,6 +94,26 @@ module Omnizip
       end
 
       protected
+
+      # Native codec name for the Rust checksum tier, or nil when this
+      # CRC variant has no native implementation (custom subclasses).
+      #
+      # @return [String, nil]
+      def native_codec_name
+        nil
+      end
+
+      # Pure-Ruby per-byte update used as the fallback path.
+      #
+      # @param data [String] binary string to process
+      # @return [Integer] updated raw CRC value
+      def ruby_update(data)
+        value = @value
+        data.each_byte do |byte|
+          value = process_byte(value, byte)
+        end
+        value
+      end
 
       # Process a single byte through the CRC algorithm.
       #

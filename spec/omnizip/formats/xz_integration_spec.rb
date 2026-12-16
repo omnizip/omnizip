@@ -109,7 +109,7 @@ RSpec.describe "XZ Format Integration" do
       rng = Random.new(7)
       words = %w[lorem ipsum dolor sit amet consectetur adipiscing elit sed
                  do eiusmod tempor incididunt ut labore]
-      Array.new(60_000) { words[rng.rand(words.size)] }.join(" ")
+      Array.new(120_000) { words[rng.rand(words.size)] }.join(" ")
     end
 
     it "round-trips data spanning the 2 MiB uncompressed chunk limit" do
