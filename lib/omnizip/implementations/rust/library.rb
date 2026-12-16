@@ -159,8 +159,9 @@ module Omnizip
       end
 
       # Raised when a codec call fails; #message carries the Rust
-      # side's last_error text.
-      class Error < StandardError; end
+      # side's last_error text. Subclasses Omnizip::Error so the
+      # forced-rust tier raises the same error family as pure Ruby.
+      class Error < Omnizip::Error; end
     end
   end
 end
