@@ -131,10 +131,10 @@ module Omnizip
               output = StringIO.new
               output.set_encoding(Encoding::BINARY)
 
-              # Use SDK decoder since RAR5 LZMA was compressed with SDK encoder
-              decoder = Implementations::SevenZip::LZMA::Decoder.new(input)
-              decoder.decode_stream(output)
-
+              # LZMA_Alone container decode through the Rust tier (the
+              # pure-Ruby SDK decoder remains its fallback).
+              result = Omnizip::Formats::LzmaAlone.decompress(input)
+              output.write(result)
               output.string
             end
 
