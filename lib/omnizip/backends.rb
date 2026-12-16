@@ -44,6 +44,8 @@ module Omnizip
 
     class << self
       def for(codec, _direction)
+        return backend_ruby if ENV["OMNIZIP_NO_RUST"] == "1"
+
         mode = ENV.fetch("OMNIZIP_BACKEND", "auto")
 
         return backend_rust if mode == "rust"
@@ -67,7 +69,7 @@ module Omnizip
         begin
           backend.compress(codec, data, level)
         rescue Implementations::Rust::Error => e
-          raise if ENV.fetch("OMNIZIP_BACKEND", "auto") == "rust"
+          raise Omnizip::CompressionError, e.message if ENV.fetch("OMNIZIP_BACKEND", "auto") == "rust"
 
           warn "omnizip: rust #{codec} encode failed (#{e.message}); using ruby" if ENV["OMNIZIP_BACKEND_DEBUG"]
           yield
@@ -87,7 +89,7 @@ module Omnizip
         begin
           backend.decompress(codec, data, expected_len)
         rescue Implementations::Rust::Error => e
-          raise if ENV.fetch("OMNIZIP_BACKEND", "auto") == "rust"
+          raise Omnizip::DecompressionError, e.message if ENV.fetch("OMNIZIP_BACKEND", "auto") == "rust"
 
           warn "omnizip: rust #{codec} decode failed (#{e.message}); using ruby" if ENV["OMNIZIP_BACKEND_DEBUG"]
           yield
