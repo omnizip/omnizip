@@ -74,6 +74,18 @@ module Omnizip
       def repair(output_dir: nil)
         report_progress(0, "Verifying files")
 
+        if (rust = native_par2)
+          native = rust.repair(@par2_file, output_dir: output_dir)
+          report_progress(100, native[:success] ? "Repair complete" : "Repair failed")
+          return RepairResult.new(
+            success: native[:success],
+            recovered_files: native[:recovered_files],
+            recovered_blocks: native[:recovered_blocks],
+            unrecoverable: native[:unrecoverable],
+            error_message: native[:error_message],
+          )
+        end
+
         # First verify to find damage
         verification = @verifier.verify
 
@@ -158,6 +170,15 @@ module Omnizip
       end
 
       private
+
+      def native_par2
+        return nil unless defined?(Omnizip::Implementations::Rust::Par2)
+
+        rust = Omnizip::Implementations::Rust::Par2
+        rust.available? ? rust : nil
+      rescue StandardError
+        nil
+      end
 
       # Load all data blocks from files
       #

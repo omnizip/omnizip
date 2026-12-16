@@ -185,10 +185,56 @@ module Omnizip
 
           private
 
+          # Rust RAR5 writer tier when the cdylib carries the surface.
+          def native_rar5
+            return nil unless defined?(Omnizip::Implementations::Rust::Rar5Writer)
+
+            rust = Omnizip::Implementations::Rust::Rar5Writer
+            rust.available? ? rust : nil
+          rescue StandardError
+            nil
+          end
+
+          def native_writer(rust)
+            iterations = @options[:kdf_iterations] || 262_144
+            kdf_count = Math.log2(iterations).round
+            rust.new(
+              include_mtime: @options[:include_mtime],
+              include_crc32: @options[:include_crc32],
+              password: @options[:password],
+              kdf_count: kdf_count,
+            )
+          end
+
+          def add_files_to_native(handle)
+            @files.each do |file|
+              if file[:directory]
+                handle.add_directory(file[:archive],
+                                     mtime: file[:mtime].to_i, mode: 0o755)
+              else
+                data = File.binread(file[:input])
+                handle.add_file(file[:archive], data,
+                                mtime: file[:mtime].to_i, mode: 0o644)
+              end
+            end
+          end
+
           # Write single-file archive
           #
           # @return [void]
           def write_single_archive
+            if (rust = native_rar5)
+              handle = native_writer(rust)
+              begin
+                add_files_to_native(handle)
+                File.binwrite(@path, handle.finish_to_bytes)
+              rescue StandardError
+                handle.close
+                raise
+              end
+              return
+            end
+
             File.open(@path, "wb") do |f|
               write_signature(f)
               write_main_header(f)
@@ -223,6 +269,19 @@ module Omnizip
                           else
                             @options[:volume_size] || 104_857_600 # 100 MB default
                           end
+
+            if (rust = native_rar5)
+              handle = native_writer(rust)
+              begin
+                add_files_to_native(handle)
+                return handle.finish_to_volumes(
+                  @path, volume_size, @options[:volume_naming] || "part"
+                )
+              rescue StandardError
+                handle.close
+                raise
+              end
+            end
 
             # Create volume manager
             manager = MultiVolume::VolumeManager.new(@path,

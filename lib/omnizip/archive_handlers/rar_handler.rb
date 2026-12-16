@@ -21,6 +21,11 @@ module Omnizip
       end
 
       def extract_to(path, output_dir, password: nil, **_)
+        if Omnizip::Backends.archive_extract_to(path, output_dir,
+                                                password: password)
+          return extracted_file_paths(path, output_dir)
+        end
+
         Omnizip::Formats::Rar::Decompressor.extract(path, output_dir,
                                                     password: password)
         reader = Omnizip::Formats::Rar::Reader.new(path).open
@@ -58,6 +63,17 @@ module Omnizip
           )
           File.binread(dest)
         end
+      end
+
+      private
+
+      def extracted_file_paths(path, output_dir)
+        reader = Omnizip::Formats::Rar::Reader.new(path).open
+        reader.list_files.reject(&:is_dir)
+          .map { |e| ::File.join(output_dir, e.name) }
+      rescue StandardError
+        Dir.glob(::File.join(output_dir, "**", "*"))
+          .select { |f| ::File.file?(f) }
       end
 
       # Translates the generic +add(name, source_path)+ /
