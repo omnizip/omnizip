@@ -24,6 +24,8 @@ module Omnizip
       autoload :FfiLibrary, "omnizip/implementations/rust/ffi_library"
       autoload :Archive, "omnizip/implementations/rust/archive"
       autoload :Msi, "omnizip/implementations/rust/msi"
+      autoload :Par2, "omnizip/implementations/rust/par2"
+      autoload :Rar5Writer, "omnizip/implementations/rust/rar5_writer"
     end
   end
 end

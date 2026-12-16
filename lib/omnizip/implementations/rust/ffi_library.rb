@@ -67,6 +67,78 @@ module Omnizip
           rescue ::FFI::NotFoundError
             nil
           end
+          # Additive extraction + PAR2 symbols: absent on older cdylibs.
+          begin
+            mod.attach_function :ozip_arch_extract_to,
+                                %i[pointer string], :int
+          rescue ::FFI::NotFoundError
+            nil
+          end
+          begin
+            mod.attach_function :ozip_rar5_writer_new,
+                                %i[uint32 uint32 string uint32], :pointer
+            mod.attach_function :ozip_rar5_writer_add_file,
+                                %i[pointer string buffer_in size_t uint64 uint32], :int
+            mod.attach_function :ozip_rar5_writer_add_directory,
+                                %i[pointer string uint64 uint32], :int
+            mod.attach_function :ozip_rar5_writer_finish,
+                                %i[pointer pointer], :pointer
+            mod.attach_function :ozip_rar5_writer_finish_volumes_files,
+                                %i[pointer string uint64 string pointer], :pointer
+            mod.attach_function :ozip_rar5_writer_close, [:pointer], :void
+          rescue ::FFI::NotFoundError
+            nil
+          end
+          begin
+            mod.attach_function :ozip_par2_writer_new, %i[uint64 uint32], :pointer
+            mod.attach_function :ozip_par2_writer_add_file,
+                                %i[pointer string buffer_in size_t], :int
+            mod.attach_function :ozip_par2_writer_finish_files,
+                                %i[pointer string pointer], :pointer
+            mod.attach_function :ozip_par2_writer_close, [:pointer], :void
+            mod.attach_function :ozip_par2_verify_open, %i[string], :pointer
+            mod.attach_function :ozip_par2_verify_file_count, [:pointer], :size_t
+            mod.attach_function :ozip_par2_verify_file_name,
+                                %i[pointer size_t], :pointer
+            mod.attach_function :ozip_par2_verify_file_size,
+                                %i[pointer size_t], :uint64
+            mod.attach_function :ozip_par2_verify_file_status,
+                                %i[pointer size_t], :int
+            mod.attach_function :ozip_par2_verify_file_damaged_count,
+                                %i[pointer size_t], :size_t
+            mod.attach_function :ozip_par2_verify_file_hash,
+                                %i[pointer size_t int], :pointer
+            mod.attach_function :ozip_par2_verify_block_size, [:pointer], :uint64
+            mod.attach_function :ozip_par2_verify_total_blocks, [:pointer], :size_t
+            mod.attach_function :ozip_par2_verify_recovery_blocks, [:pointer], :size_t
+            mod.attach_function :ozip_par2_verify_damaged_total, [:pointer], :size_t
+            mod.attach_function :ozip_par2_verify_damaged_block,
+                                %i[pointer size_t], :uint64
+            mod.attach_function :ozip_par2_verify_recovery_exponent,
+                                %i[pointer size_t], :uint32
+            mod.attach_function :ozip_par2_verify_recovery_data,
+                                %i[pointer size_t pointer], :pointer
+            mod.attach_function :ozip_par2_verify_repairable, [:pointer], :int
+            mod.attach_function :ozip_par2_verify_all_ok, [:pointer], :int
+            mod.attach_function :ozip_par2_verify_close, [:pointer], :void
+            mod.attach_function :ozip_par2_repair_run,
+                                %i[string string], :pointer
+            mod.attach_function :ozip_par2_repair_success, [:pointer], :int
+            mod.attach_function :ozip_par2_repair_error, [:pointer], :pointer
+            mod.attach_function :ozip_par2_repair_recovered_count,
+                                [:pointer], :size_t
+            mod.attach_function :ozip_par2_repair_recovered_name,
+                                %i[pointer size_t], :pointer
+            mod.attach_function :ozip_par2_repair_recovered_blocks,
+                                [:pointer], :size_t
+            mod.attach_function :ozip_par2_repair_unrecoverable_count,
+                                [:pointer], :size_t
+            mod.attach_function :ozip_par2_repair_unrecoverable_name,
+                                %i[pointer size_t], :pointer
+            mod.attach_function :ozip_par2_repair_close, [:pointer], :void
+          rescue ::FFI::NotFoundError
+            nil
+          end
           mod
         end
 
@@ -234,6 +306,217 @@ module Omnizip
 
         def xar_writer_close(handle)
           mod.ozip_xar_writer_close(handle)
+        end
+
+        # ---- archive extraction ----
+
+        def arch_extract_to(handle, output_dir)
+          rc = mod.ozip_arch_extract_to(handle, output_dir.to_s)
+          raise Rust::Error, last_error if rc.negative?
+
+          rc
+        end
+
+        # ---- PAR2 recovery surface ----
+
+        def supports_par2?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_par2_writer_new)
+        end
+
+        def par2_writer_new(block_size, recovery_count)
+          ptr = mod.ozip_par2_writer_new(block_size, recovery_count)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def par2_writer_add_file(handle, name, data)
+          rc = mod.ozip_par2_writer_add_file(handle, name.to_s, data, data.bytesize)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def par2_writer_finish_files(handle, base_path)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_par2_writer_finish_files(handle, base_path.to_s, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def par2_writer_close(handle)
+          mod.ozip_par2_writer_close(handle)
+        end
+
+        def par2_verify_open(par2_path)
+          ptr = mod.ozip_par2_verify_open(par2_path.to_s)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def par2_verify_file_count(handle)
+          mod.ozip_par2_verify_file_count(handle)
+        end
+
+        def par2_verify_file_name(handle, index)
+          ptr = mod.ozip_par2_verify_file_name(handle, index)
+          ptr.null? ? nil : ptr.read_string
+        end
+
+        def par2_verify_file_size(handle, index)
+          mod.ozip_par2_verify_file_size(handle, index)
+        end
+
+        def par2_verify_file_status(handle, index)
+          mod.ozip_par2_verify_file_status(handle, index)
+        end
+
+        def par2_verify_file_damaged_count(handle, index)
+          mod.ozip_par2_verify_file_damaged_count(handle, index)
+        end
+
+        def par2_verify_file_hash(handle, index, which)
+          ptr = mod.ozip_par2_verify_file_hash(handle, index, which)
+          ptr.null? ? nil : ptr.read_string
+        end
+
+        def par2_verify_block_size(handle)
+          mod.ozip_par2_verify_block_size(handle)
+        end
+
+        def par2_verify_total_blocks(handle)
+          mod.ozip_par2_verify_total_blocks(handle)
+        end
+
+        def par2_verify_recovery_blocks(handle)
+          mod.ozip_par2_verify_recovery_blocks(handle)
+        end
+
+        def par2_verify_damaged_total(handle)
+          mod.ozip_par2_verify_damaged_total(handle)
+        end
+
+        def par2_verify_damaged_block(handle, index)
+          mod.ozip_par2_verify_damaged_block(handle, index)
+        end
+
+        def par2_verify_recovery_exponent(handle, index)
+          mod.ozip_par2_verify_recovery_exponent(handle, index)
+        end
+
+        def par2_verify_recovery_data(handle, index)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_par2_verify_recovery_data(handle, index, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def par2_verify_repairable(handle)
+          mod.ozip_par2_verify_repairable(handle)
+        end
+
+        def par2_verify_all_ok(handle)
+          mod.ozip_par2_verify_all_ok(handle)
+        end
+
+        def par2_verify_close(handle)
+          mod.ozip_par2_verify_close(handle)
+        end
+
+        def par2_repair_run(par2_path, out_dir)
+          ptr = mod.ozip_par2_repair_run(par2_path.to_s, out_dir)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def par2_repair_success(handle)
+          mod.ozip_par2_repair_success(handle)
+        end
+
+        def par2_repair_error(handle)
+          ptr = mod.ozip_par2_repair_error(handle)
+          ptr.null? ? "" : ptr.read_string
+        end
+
+        def par2_repair_recovered_count(handle)
+          mod.ozip_par2_repair_recovered_count(handle)
+        end
+
+        def par2_repair_recovered_name(handle, index)
+          ptr = mod.ozip_par2_repair_recovered_name(handle, index)
+          ptr.null? ? nil : ptr.read_string
+        end
+
+        def par2_repair_recovered_blocks(handle)
+          mod.ozip_par2_repair_recovered_blocks(handle)
+        end
+
+        def par2_repair_unrecoverable_count(handle)
+          mod.ozip_par2_repair_unrecoverable_count(handle)
+        end
+
+        def par2_repair_unrecoverable_name(handle, index)
+          ptr = mod.ozip_par2_repair_unrecoverable_name(handle, index)
+          ptr.null? ? nil : ptr.read_string
+        end
+
+        def par2_repair_close(handle)
+          mod.ozip_par2_repair_close(handle)
+        end
+
+        # ---- RAR5 writer surface ----
+
+        def supports_rar5_writer?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_rar5_writer_new)
+        end
+
+        def rar5_writer_new(include_mtime, include_crc32, password, kdf_count)
+          pw = password&.to_s
+          pw = nil if pw && pw.empty?
+          ptr = mod.ozip_rar5_writer_new(
+            include_mtime ? 1 : 0, include_crc32 ? 1 : 0, pw, kdf_count
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def rar5_writer_add_file(handle, name, data, mtime, mode)
+          rc = mod.ozip_rar5_writer_add_file(
+            handle, name.to_s, data, data.bytesize, mtime.to_i, mode
+          )
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar5_writer_add_directory(handle, name, mtime, mode)
+          rc = mod.ozip_rar5_writer_add_directory(handle, name.to_s, mtime.to_i, mode)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar5_writer_finish(handle)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_rar5_writer_finish(handle, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def rar5_writer_finish_volumes_files(handle, base_path, max_size, naming)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_rar5_writer_finish_volumes_files(
+            handle, base_path.to_s, max_size.to_i, naming.to_s, out_len
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def rar5_writer_close(handle)
+          mod.ozip_rar5_writer_close(handle)
         end
       end
     end

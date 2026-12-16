@@ -49,6 +49,12 @@ module Omnizip
           @handle = nil
         end
 
+        # Extract every entry under output_dir through the Rust
+        # security boundary (path traversal / symlink / budget guards).
+        def extract_to(output_dir)
+          @lib.arch_extract_to(@handle, output_dir)
+        end
+
         def self.open(data, password: nil)
           archive = new(data, password: password)
           yield archive

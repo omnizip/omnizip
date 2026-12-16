@@ -274,6 +274,326 @@ module Omnizip
             Fiddle::TYPE_VOID,
           ).call(handle)
         end
+
+        # ---- archive extraction ----
+
+        def arch_extract_to(handle, output_dir)
+          rc = Fiddle::Function.new(
+            @handle["ozip_arch_extract_to"],
+            %i[voidp voidp],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[output_dir.to_s])
+          raise Rust::Error, last_error if rc.negative?
+
+          rc
+        end
+
+        # ---- PAR2 recovery surface ----
+        #
+        # Additive symbols: the probe is the capability gate.
+
+        def supports_par2?
+          return @supports_par2 if defined?(@supports_par2)
+
+          @supports_par2 = begin
+            @handle["ozip_par2_writer_new"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def par2_writer_new(block_size, recovery_count)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_writer_new"],
+            [Fiddle::TYPE_LONG_LONG, Fiddle::TYPE_INT],
+            Fiddle::TYPE_VOIDP,
+          ).call(block_size, recovery_count)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def par2_writer_add_file(handle, name, data)
+          ptr = data.empty? ? nil : Fiddle::Pointer[data]
+          rc = Fiddle::Function.new(
+            @handle["ozip_par2_writer_add_file"],
+            %i[voidp voidp voidp size_t],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name.to_s], ptr, data.bytesize)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def par2_writer_finish_files(handle, base_path)
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_writer_finish_files"],
+            %i[voidp voidp voidp],
+            Fiddle::TYPE_VOIDP,
+          ).call(handle, Fiddle::Pointer[base_path.to_s], out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def par2_writer_close(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_writer_close"], [:voidp], Fiddle::TYPE_VOID
+          ).call(handle)
+        end
+
+        def par2_verify_open(par2_path)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_verify_open"], [:voidp], Fiddle::TYPE_VOIDP
+          ).call(Fiddle::Pointer[par2_path.to_s])
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def par2_verify_file_count(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_file_count"], [:voidp], Fiddle::TYPE_SIZE_T
+          ).call(handle)
+        end
+
+        def par2_verify_file_name(handle, index)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_verify_file_name"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+          ).call(handle, index)
+          ptr.null? ? nil : ptr.to_s
+        end
+
+        def par2_verify_file_size(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_file_size"], %i[voidp size_t], Fiddle::TYPE_LONG_LONG
+          ).call(handle, index)
+        end
+
+        def par2_verify_file_status(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_file_status"], %i[voidp size_t], Fiddle::TYPE_INT
+          ).call(handle, index)
+        end
+
+        def par2_verify_file_damaged_count(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_file_damaged_count"], %i[voidp size_t], Fiddle::TYPE_SIZE_T
+          ).call(handle, index)
+        end
+
+        def par2_verify_file_hash(handle, index, which)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_verify_file_hash"], %i[voidp size_t int], Fiddle::TYPE_VOIDP
+          ).call(handle, index, which)
+          ptr.null? ? nil : ptr.to_s
+        end
+
+        def par2_verify_block_size(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_block_size"], [:voidp], Fiddle::TYPE_LONG_LONG
+          ).call(handle)
+        end
+
+        def par2_verify_total_blocks(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_total_blocks"], [:voidp], Fiddle::TYPE_SIZE_T
+          ).call(handle)
+        end
+
+        def par2_verify_recovery_blocks(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_recovery_blocks"], [:voidp], Fiddle::TYPE_SIZE_T
+          ).call(handle)
+        end
+
+        def par2_verify_damaged_total(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_damaged_total"], [:voidp], Fiddle::TYPE_SIZE_T
+          ).call(handle)
+        end
+
+        def par2_verify_damaged_block(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_damaged_block"], %i[voidp size_t], Fiddle::TYPE_LONG_LONG
+          ).call(handle, index)
+        end
+
+        def par2_verify_recovery_exponent(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_recovery_exponent"], %i[voidp size_t], Fiddle::TYPE_INT
+          ).call(handle, index)
+        end
+
+        def par2_verify_recovery_data(handle, index)
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_verify_recovery_data"], %i[voidp size_t voidp], Fiddle::TYPE_VOIDP
+          ).call(handle, index, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def par2_verify_repairable(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_repairable"], [:voidp], Fiddle::TYPE_INT
+          ).call(handle)
+        end
+
+        def par2_verify_all_ok(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_all_ok"], [:voidp], Fiddle::TYPE_INT
+          ).call(handle)
+        end
+
+        def par2_verify_close(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_verify_close"], [:voidp], Fiddle::TYPE_VOID
+          ).call(handle)
+        end
+
+        def par2_repair_run(par2_path, out_dir)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_repair_run"], %i[voidp voidp], Fiddle::TYPE_VOIDP
+          ).call(
+            Fiddle::Pointer[par2_path.to_s],
+            out_dir && !out_dir.to_s.empty? ? Fiddle::Pointer[out_dir.to_s] : nil,
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def par2_repair_success(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_repair_success"], [:voidp], Fiddle::TYPE_INT
+          ).call(handle)
+        end
+
+        def par2_repair_error(handle)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_repair_error"], [:voidp], Fiddle::TYPE_VOIDP
+          ).call(handle)
+          ptr.null? ? "" : ptr.to_s
+        end
+
+        def par2_repair_recovered_count(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_repair_recovered_count"], [:voidp], Fiddle::TYPE_SIZE_T
+          ).call(handle)
+        end
+
+        def par2_repair_recovered_name(handle, index)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_repair_recovered_name"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+          ).call(handle, index)
+          ptr.null? ? nil : ptr.to_s
+        end
+
+        def par2_repair_recovered_blocks(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_repair_recovered_blocks"], [:voidp], Fiddle::TYPE_SIZE_T
+          ).call(handle)
+        end
+
+        def par2_repair_unrecoverable_count(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_repair_unrecoverable_count"], [:voidp], Fiddle::TYPE_SIZE_T
+          ).call(handle)
+        end
+
+        def par2_repair_unrecoverable_name(handle, index)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_par2_repair_unrecoverable_name"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+          ).call(handle, index)
+          ptr.null? ? nil : ptr.to_s
+        end
+
+        def par2_repair_close(handle)
+          Fiddle::Function.new(
+            @handle["ozip_par2_repair_close"], [:voidp], Fiddle::TYPE_VOID
+          ).call(handle)
+        end
+
+        # ---- RAR5 writer surface ----
+
+        def supports_rar5_writer?
+          return @supports_rar5_writer if defined?(@supports_rar5_writer)
+
+          @supports_rar5_writer = begin
+            @handle["ozip_rar5_writer_new"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def rar5_writer_new(include_mtime, include_crc32, password, kdf_count)
+          pw = password&.to_s
+          pw_ptr = pw && !pw.empty? ? Fiddle::Pointer[pw] : nil
+          ptr = Fiddle::Function.new(
+            @handle["ozip_rar5_writer_new"],
+            [Fiddle::TYPE_INT, Fiddle::TYPE_INT, Fiddle::TYPE_VOIDP, Fiddle::TYPE_INT],
+            Fiddle::TYPE_VOIDP,
+          ).call(include_mtime ? 1 : 0, include_crc32 ? 1 : 0, pw_ptr, kdf_count)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def rar5_writer_add_file(handle, name, data, mtime, mode)
+          ptr = data.empty? ? nil : Fiddle::Pointer[data]
+          rc = Fiddle::Function.new(
+            @handle["ozip_rar5_writer_add_file"],
+            %i[voidp voidp voidp size_t long_long int],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name.to_s], ptr, data.bytesize, mtime.to_i, mode)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar5_writer_add_directory(handle, name, mtime, mode)
+          rc = Fiddle::Function.new(
+            @handle["ozip_rar5_writer_add_directory"],
+            %i[voidp voidp long_long int],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name.to_s], mtime.to_i, mode)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar5_writer_finish(handle)
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_rar5_writer_finish"], %i[voidp voidp], Fiddle::TYPE_VOIDP
+          ).call(handle, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def rar5_writer_finish_volumes_files(handle, base_path, max_size, naming)
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_rar5_writer_finish_volumes_files"],
+            %i[voidp voidp long_long voidp voidp],
+            Fiddle::TYPE_VOIDP,
+          ).call(
+            handle,
+            Fiddle::Pointer[base_path.to_s],
+            max_size.to_i,
+            Fiddle::Pointer[naming.to_s],
+            out_len,
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def rar5_writer_close(handle)
+          Fiddle::Function.new(
+            @handle["ozip_rar5_writer_close"], [:voidp], Fiddle::TYPE_VOID
+          ).call(handle)
+        end
       end
     end
   end

@@ -119,6 +119,20 @@ module Omnizip
         nil
       end
 
+      # Whole-archive extraction tier: extracts every entry under
+      # output_dir through the Rust security boundary; nil when the
+      # cdylib is unavailable or the extraction fails so callers fall
+      # back to their Ruby/external path.
+      def archive_extract_to(path, output_dir, password: nil)
+        Omnizip::Implementations::Rust::Archive.open(File.binread(path), password: password) do |a|
+          a.extract_to(output_dir)
+          return true
+        end
+      rescue Omnizip::Implementations::Rust::Archive::LibraryMissing,
+             Omnizip::Implementations::Rust::Error, StandardError
+        nil
+      end
+
       # MSI install-level tier: entry count and install paths, or nil
       # when the Rust MSI surface is unavailable (no cdylib, an older
       # cdylib, or any Rust error) — callers fall back to the Ruby

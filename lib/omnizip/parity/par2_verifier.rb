@@ -88,6 +88,28 @@ module Omnizip
       #
       # @return [VerificationResult] Verification results
       def verify
+        if (rust = native_par2)
+          native = rust.verify(@par2_file)
+          populate_native(native)
+          damaged_files = []
+          missing_files = []
+          native[:files].each do |file|
+            case file[:status]
+            when :damaged then damaged_files << file[:name]
+            when :missing then missing_files << file[:name]
+            end
+          end
+          return VerificationResult.new(
+            all_ok: damaged_files.empty? && missing_files.empty?,
+            damaged_files: damaged_files,
+            damaged_blocks: native[:damaged_blocks],
+            missing_files: missing_files,
+            repairable: native[:repairable],
+            total_blocks: native[:total_blocks],
+            recovery_blocks: native[:recovery_blocks],
+          )
+        end
+
         parse_par2_file
 
         damaged_files = []
@@ -145,6 +167,11 @@ module Omnizip
         @file_list = []
         @recovery_blocks = []
         @block_hashes = {}
+
+        if (rust = native_par2)
+          populate_native(rust.verify(@par2_file))
+          return
+        end
 
         File.open(@par2_file, "rb") do |io|
           while !io.eof?
@@ -353,6 +380,34 @@ module Omnizip
       end
 
       private
+
+      def native_par2
+        return nil unless defined?(Omnizip::Implementations::Rust::Par2)
+
+        rust = Omnizip::Implementations::Rust::Par2
+        rust.available? ? rust : nil
+      rescue StandardError
+        nil
+      end
+
+      def populate_native(native)
+        @metadata = {
+          block_size: native[:block_size],
+          file_count: native[:files].size,
+          file_ids: native[:files].map { |f| f[:file_id] },
+        }
+        @file_list = native[:files].map do |file|
+          {
+            file_id: file[:file_id],
+            hash_full: file[:hash_full],
+            hash_16k: file[:hash_16k],
+            size: file[:size],
+            filename: file[:name],
+          }
+        end
+        @recovery_blocks = native[:recovery]
+        @block_hashes = {}
+      end
 
       def process_packet_model(packet)
         case packet

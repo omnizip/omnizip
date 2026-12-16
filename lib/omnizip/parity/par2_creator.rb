@@ -94,6 +94,10 @@ progress: nil)
       def create(base_name)
         validate_files!
 
+        if (rust = native_par2)
+          return create_with_rust(base_name, rust)
+        end
+
         # CRITICAL FIX: Sort files by file_id (MD5 hash) to match PAR2 spec
         # Par2cmdline creates recovery blocks with files sorted by file_id MD5.
         # The verifier also sorts by file_id, so ALL operations
@@ -122,6 +126,37 @@ progress: nil)
       end
 
       private
+
+      # The Rust PAR2 tier when the cdylib carries the PAR2 surface.
+      def native_par2
+        return nil unless defined?(Omnizip::Implementations::Rust::Par2)
+
+        rust = Omnizip::Implementations::Rust::Par2
+        rust.available? ? rust : nil
+      rescue StandardError
+        nil
+      end
+
+      # Create standard PAR 2.0 files through the Rust engine:
+      # deterministic packet layouts and par2cmdline-compatible
+      # Reed-Solomon recovery.
+      def create_with_rust(base_name, rust)
+        total_blocks = calculate_total_blocks
+        recovery_blocks = calculate_recovery_blocks(total_blocks)
+        report_progress(0, "Initializing PAR2 creation")
+        FileUtils.mkdir_p(File.dirname(base_name))
+        files = @files.map do |file_info|
+          [File.basename(file_info.path), File.binread(file_info.path)]
+        end
+        paths = rust.create_files(
+          base_name,
+          files,
+          block_size: @block_size,
+          recovery_count: recovery_blocks,
+        )
+        report_progress(100, "PAR2 creation complete")
+        paths
+      end
 
       # Validate redundancy percentage
       #

@@ -148,8 +148,11 @@ RSpec.describe "PAR2 Integration" do
       end
 
       it "reports repairability correctly" do
-        # Corrupt one small file (should be repairable with 10% redundancy)
-        File.write(file1, "CORRUPTED" * 10)
+        # Corrupt one block of one file (repairable with 10% redundancy)
+        File.open(file1, "r+b") do |io|
+          io.seek(10)
+          io.write("CORRUPTED")
+        end
 
         verifier = Omnizip::Parity::Par2Verifier.new("#{par2_base}.par2")
         result = verifier.verify
