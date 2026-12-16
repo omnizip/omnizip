@@ -120,7 +120,7 @@ module Omnizip
 
         def arch_entry_size(handle, index)
           Fiddle::Function.new(
-            @handle["ozip_arch_entry_size"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+            @handle["ozip_arch_entry_size"], %i[voidp size_t], Fiddle::TYPE_LONG_LONG
           ).call(handle, index)
         end
 
@@ -177,7 +177,7 @@ module Omnizip
 
         def msi_entry_size(handle, index)
           Fiddle::Function.new(
-            @handle["ozip_msi_entry_size"], %i[voidp size_t], Fiddle::TYPE_VOIDP
+            @handle["ozip_msi_entry_size"], %i[voidp size_t], Fiddle::TYPE_LONG_LONG
           ).call(handle, index)
         end
 
