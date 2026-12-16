@@ -144,11 +144,15 @@ module Omnizip
         #
         # @return [String] Path to created archive
         def write
-          File.open(@output_path, "wb") do |io|
-            write_signature(io)
-            write_archive_header(io)
-            write_file_entries(io)
-            write_end_block(io)
+          if (rust = native_rar4_store)
+            write_native_store(rust)
+          else
+            File.open(@output_path, "wb") do |io|
+              write_signature(io)
+              write_archive_header(io)
+              write_file_entries(io)
+              write_end_block(io)
+            end
           end
 
           test_archive if @options[:test_after_create]
@@ -157,6 +161,66 @@ module Omnizip
         end
 
         private
+
+        def native_rar4_store
+          return nil unless @options[:compression] == :store
+          return nil unless defined?(Omnizip::Implementations::Rust::Rar4Writer)
+
+          rust = Omnizip::Implementations::Rust::Rar4Writer
+          rust.available? ? rust : nil
+        rescue StandardError
+          nil
+        end
+
+        def write_native_store(rust)
+          handle = rust.new
+          begin
+            native_entries.each do |kind, name, data, mtime, mode|
+              if kind == :dir
+                handle.add_directory(name, mtime: mtime, mode: mode)
+              else
+                handle.add_file(name, data, mtime: mtime, mode: mode)
+              end
+            end
+            File.binwrite(@output_path, handle.finish_to_bytes)
+          rescue StandardError
+            handle.close
+            raise
+          end
+        end
+
+        # Replay the same entry order as write_file_entries:
+        # directories (recursive globs) first, then added files.
+        def native_entries
+          entries = []
+          @directories.each do |dir_info|
+            dir_path = dir_info[:source]
+            prefix = dir_info[:archive_path].to_s.gsub(%r{^/+|/+$}, "")
+            pattern = dir_info[:recursive] ? File.join(dir_path, "**", "*") : File.join(dir_path, "*")
+            Dir.glob(pattern).each do |path|
+              relative = path.delete_prefix("#{dir_path}/")
+              name = prefix.empty? ? relative : "#{prefix}/#{relative}"
+              entries << if File.directory?(path)
+                           [:dir, name, nil, File.mtime(path).to_i, 0o755]
+                         else
+                           [:file, name, File.binread(path),
+                            File.mtime(path).to_i, File.stat(path).mode & 0o7777]
+                         end
+            end
+          end
+          @files.each do |file_info|
+            if file_info[:directory]
+              entries << [:dir, file_info[:archive_path], nil,
+                          Time.now.to_i, 0o755]
+            else
+              source = file_info[:source]
+              name = file_info[:archive_path] || File.basename(source)
+              entries << [:file, name, File.binread(source),
+                          File.mtime(source).to_i, File.stat(source).mode & 0o7777]
+            end
+          end
+          entries
+        end
 
         # Default compression options
         #

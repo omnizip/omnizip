@@ -75,6 +75,18 @@ module Omnizip
             nil
           end
           begin
+            mod.attach_function :ozip_rar4_writer_new, [], :pointer
+            mod.attach_function :ozip_rar4_writer_add_file,
+                                %i[pointer string buffer_in size_t uint64 uint32], :int
+            mod.attach_function :ozip_rar4_writer_add_directory,
+                                %i[pointer string uint64 uint32], :int
+            mod.attach_function :ozip_rar4_writer_finish,
+                                %i[pointer pointer], :pointer
+            mod.attach_function :ozip_rar4_writer_close, [:pointer], :void
+          rescue ::FFI::NotFoundError
+            nil
+          end
+          begin
             mod.attach_function :ozip_rar5_writer_new,
                                 %i[uint32 uint32 string uint32], :pointer
             mod.attach_function :ozip_rar5_writer_add_file,
@@ -517,6 +529,44 @@ module Omnizip
 
         def rar5_writer_close(handle)
           mod.ozip_rar5_writer_close(handle)
+        end
+
+        # ---- RAR4 writer surface ----
+
+        def supports_rar4_writer?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_rar4_writer_new)
+        end
+
+        def rar4_writer_new
+          ptr = mod.ozip_rar4_writer_new
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def rar4_writer_add_file(handle, name, data, mtime, mode)
+          rc = mod.ozip_rar4_writer_add_file(
+            handle, name.to_s, data, data.bytesize, mtime.to_i, mode
+          )
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar4_writer_add_directory(handle, name, mtime, mode)
+          rc = mod.ozip_rar4_writer_add_directory(handle, name.to_s, mtime.to_i, mode)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar4_writer_finish(handle)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_rar4_writer_finish(handle, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def rar4_writer_close(handle)
+          mod.ozip_rar4_writer_close(handle)
         end
       end
     end

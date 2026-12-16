@@ -594,6 +594,63 @@ module Omnizip
             @handle["ozip_rar5_writer_close"], [:voidp], Fiddle::TYPE_VOID
           ).call(handle)
         end
+
+        # ---- RAR4 writer surface ----
+
+        def supports_rar4_writer?
+          return @supports_rar4_writer if defined?(@supports_rar4_writer)
+
+          @supports_rar4_writer = begin
+            @handle["ozip_rar4_writer_new"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def rar4_writer_new
+          ptr = Fiddle::Function.new(
+            @handle["ozip_rar4_writer_new"], [], Fiddle::TYPE_VOIDP
+          ).call
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def rar4_writer_add_file(handle, name, data, mtime, mode)
+          ptr = data.empty? ? nil : Fiddle::Pointer[data]
+          rc = Fiddle::Function.new(
+            @handle["ozip_rar4_writer_add_file"],
+            %i[voidp voidp voidp size_t long_long int],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name.to_s], ptr, data.bytesize, mtime.to_i, mode)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar4_writer_add_directory(handle, name, mtime, mode)
+          rc = Fiddle::Function.new(
+            @handle["ozip_rar4_writer_add_directory"],
+            %i[voidp voidp long_long int],
+            Fiddle::TYPE_INT,
+          ).call(handle, Fiddle::Pointer[name.to_s], mtime.to_i, mode)
+          raise Rust::Error, last_error unless rc.zero?
+        end
+
+        def rar4_writer_finish(handle)
+          out_len = [0].pack("Q")
+          ptr = Fiddle::Function.new(
+            @handle["ozip_rar4_writer_finish"], %i[voidp voidp], Fiddle::TYPE_VOIDP
+          ).call(handle, out_len)
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.unpack1("Q"))
+        end
+
+        def rar4_writer_close(handle)
+          Fiddle::Function.new(
+            @handle["ozip_rar4_writer_close"], [:voidp], Fiddle::TYPE_VOID
+          ).call(handle)
+        end
       end
     end
   end
