@@ -25,6 +25,7 @@ module Omnizip
       autoload :Archive, "omnizip/implementations/rust/archive"
       autoload :Msi, "omnizip/implementations/rust/msi"
       autoload :Par2, "omnizip/implementations/rust/par2"
+      autoload :Rar4Writer, "omnizip/implementations/rust/rar4_writer"
       autoload :Rar5Writer, "omnizip/implementations/rust/rar5_writer"
     end
   end
