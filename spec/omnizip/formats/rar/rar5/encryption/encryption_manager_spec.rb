@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "securerandom"
 require "spec_helper"
 require "omnizip/formats/rar/rar5/encryption/encryption_manager"
 
@@ -100,6 +101,10 @@ RSpec.describe Omnizip::Formats::Rar::Rar5::Encryption::EncryptionManager do
     end
 
     it "raises error for wrong password" do
+      # Pin salt/IV: with random values, AES-CBC wrong-key decryption
+      # can land on valid PKCS#7 padding (~1/256) instead of raising.
+      manager = described_class.new(password,
+                                    salt: "\x01".b * 16, iv: "\x02".b * 16)
       result = manager.encrypt_file_data(plaintext)
       wrong_manager = described_class.new("WrongPassword")
 
