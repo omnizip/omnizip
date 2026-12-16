@@ -1,15 +1,17 @@
 # frozen_string_literal: true
 
 begin
-  # Ruby 4.0 moved fiddle out of the default gems. Under Bundler a
-  # missing fiddle triggers a RubyGems warning before LoadError, so
-  # only attempt the require when the bundle can supply it.
-  fiddle_available = !defined?(Bundler) ||
-    Gem.loaded_specs.key?("fiddle") || RUBY_VERSION < "4.0"
-  require "fiddle" if fiddle_available
+  # Ruby 3.4+ warns that fiddle is leaving the default gems (and on
+  # Ruby 4.0 under Bundler a missing fiddle warns before LoadError).
+  # Keep the require quiet while preserving the Fiddle-first binding.
+  verbose = $VERBOSE
+  $VERBOSE = nil
+  require "fiddle"
   require "pathname"
 rescue LoadError
   # :nocov:
+ensure
+  $VERBOSE = verbose if defined?(verbose)
 end
 
 module Omnizip
