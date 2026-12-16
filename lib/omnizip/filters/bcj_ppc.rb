@@ -52,35 +52,37 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Encoded binary data
       def encode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-ppc", true, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        pc = position - INSTRUCTION_SIZE
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          pc = position - INSTRUCTION_SIZE
 
-        while i < size
-          instruction = extract_uint32_be(result, i)
-          pc += INSTRUCTION_SIZE
+          while i < size
+            instruction = extract_uint32_be(result, i)
+            pc += INSTRUCTION_SIZE
 
-          # Check for B/BL instruction (0x48xxxxxx with proper flags)
-          if (instruction & OPCODE_MASK) == OPCODE_PATTERN
-            # Extract 24-bit offset (bits 6-29), sign-extend
-            offset = instruction & OFFSET_MASK
-            offset = sign_extend_26(offset)
+            # Check for B/BL instruction (0x48xxxxxx with proper flags)
+            if (instruction & OPCODE_MASK) == OPCODE_PATTERN
+              # Extract 24-bit offset (bits 6-29), sign-extend
+              offset = instruction & OFFSET_MASK
+              offset = sign_extend_26(offset)
 
-            # Convert to absolute address
-            absolute = offset + pc
+              # Convert to absolute address
+              absolute = offset + pc
 
-            # Encode back
-            new_instruction = OPCODE_BASE | (absolute & OFFSET_MASK) | 1
-            write_uint32_be(result, i, new_instruction)
+              # Encode back
+              new_instruction = OPCODE_BASE | (absolute & OFFSET_MASK) | 1
+              write_uint32_be(result, i, new_instruction)
+            end
+
+            i += INSTRUCTION_SIZE
           end
 
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       # Decode (postprocess) PowerPC executable data after decompression.
@@ -92,34 +94,36 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Decoded binary data
       def decode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-ppc", false, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        pc = position - INSTRUCTION_SIZE
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          pc = position - INSTRUCTION_SIZE
 
-        while i < size
-          instruction = extract_uint32_be(result, i)
-          pc += INSTRUCTION_SIZE
+          while i < size
+            instruction = extract_uint32_be(result, i)
+            pc += INSTRUCTION_SIZE
 
-          # Check for B/BL instruction
-          if (instruction & OPCODE_MASK) == OPCODE_PATTERN
-            # Extract absolute address
-            absolute = instruction & OFFSET_MASK
+            # Check for B/BL instruction
+            if (instruction & OPCODE_MASK) == OPCODE_PATTERN
+              # Extract absolute address
+              absolute = instruction & OFFSET_MASK
 
-            # Convert to relative offset
-            offset = absolute - pc
+              # Convert to relative offset
+              offset = absolute - pc
 
-            # Encode back
-            new_instruction = OPCODE_BASE | (offset & OFFSET_MASK) | 1
-            write_uint32_be(result, i, new_instruction)
+              # Encode back
+              new_instruction = OPCODE_BASE | (offset & OFFSET_MASK) | 1
+              write_uint32_be(result, i, new_instruction)
+            end
+
+            i += INSTRUCTION_SIZE
           end
 
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       class << self

@@ -43,10 +43,18 @@ module Omnizip
           # Try zlib format first (most common), then fall back to raw deflate
           result = begin
             # Try standard zlib format (with header)
-            Zlib::Inflate.inflate(compressed_data)
-          rescue Zlib::DataError
+            Backends.decompress(
+              "zlib", compressed_data, Backends::UNKNOWN_LENGTH
+            ) do
+              Zlib::Inflate.inflate(compressed_data)
+            end
+          rescue StandardError
             # Fall back to raw deflate for non-conforming implementations
-            Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(compressed_data)
+            Backends.decompress(
+              "deflate", compressed_data, Backends::UNKNOWN_LENGTH
+            ) do
+              Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(compressed_data)
+            end
           end
 
           if expected_size && result.bytesize != expected_size
@@ -189,7 +197,10 @@ module Omnizip
         #
         # @return [String] zlib-compressed XML
         def compress
-          Zlib::Deflate.deflate(to_xml_string, Zlib::DEFAULT_COMPRESSION)
+          xml = to_xml_string
+          Backends.compress("zlib", xml, 6) do
+            Zlib::Deflate.deflate(xml, Zlib::DEFAULT_COMPRESSION)
+          end
         end
 
         # Get uncompressed size

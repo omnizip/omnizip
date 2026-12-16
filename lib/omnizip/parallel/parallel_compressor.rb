@@ -99,7 +99,10 @@ level: 6)
             data
           when :deflate
             require "zlib"
-            Zlib::Deflate.new(level, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH)
+            rust_level = level.to_i.negative? ? 6 : level.to_i.clamp(0, 9)
+            Omnizip::Backends.compress("deflate", data, rust_level) do
+              Zlib::Deflate.new(level, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH)
+            end
           when :bzip2
             Omnizip::AlgorithmRegistry.get(:bzip2).compress(data, level: level)
           when :lzma

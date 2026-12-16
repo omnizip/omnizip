@@ -141,33 +141,35 @@ module Omnizip
       # @param position [Integer] Current stream position (default: 0)
       # @return [String] Encoded binary data
       def encode(data, position = 0)
-        return data.dup if data.bytesize < @config[:instruction_size]
+        Backends.filter("bcj:arch=#{@architecture}", true, data, position) do
+          return data.dup if data.bytesize < @config[:instruction_size]
 
-        result = data.b
-        i = 0
-        limit = data.bytesize - @config[:instruction_size]
+          result = data.b
+          i = 0
+          limit = data.bytesize - @config[:instruction_size]
 
-        while i <= limit
-          opcode = result.getbyte(i)
+          while i <= limit
+            opcode = result.getbyte(i)
 
-          if @config[:opcodes].include?(opcode)
-            # Extract address (little-endian)
-            address = extract_address(result, i + 1)
+            if @config[:opcodes].include?(opcode)
+              # Extract address (little-endian)
+              address = extract_address(result, i + 1)
 
-            # Check if valid relative address
-            if valid_relative_address?(address)
-              # Convert to absolute
-              absolute = address + position + i + @config[:instruction_size]
-              write_address(result, i + 1, absolute)
+              # Check if valid relative address
+              if valid_relative_address?(address)
+                # Convert to absolute
+                absolute = address + position + i + @config[:instruction_size]
+                write_address(result, i + 1, absolute)
+              end
+
+              i += @config[:instruction_size]
+            else
+              i += 1
             end
-
-            i += @config[:instruction_size]
-          else
-            i += 1
           end
-        end
 
-        result
+          result
+        end
       end
 
       # Decode (postprocess) data after decompression
@@ -179,33 +181,35 @@ module Omnizip
       # @param position [Integer] Current stream position (default: 0)
       # @return [String] Decoded binary data
       def decode(data, position = 0)
-        return data.dup if data.bytesize < @config[:instruction_size]
+        Backends.filter("bcj:arch=#{@architecture}", false, data, position) do
+          return data.dup if data.bytesize < @config[:instruction_size]
 
-        result = data.b
-        i = 0
-        limit = data.bytesize - @config[:instruction_size]
+          result = data.b
+          i = 0
+          limit = data.bytesize - @config[:instruction_size]
 
-        while i <= limit
-          opcode = result.getbyte(i)
+          while i <= limit
+            opcode = result.getbyte(i)
 
-          if @config[:opcodes].include?(opcode)
-            # Extract absolute address
-            absolute = extract_address(result, i + 1)
+            if @config[:opcodes].include?(opcode)
+              # Extract absolute address
+              absolute = extract_address(result, i + 1)
 
-            # Convert to relative
-            address = absolute - (position + i + @config[:instruction_size])
+              # Convert to relative
+              address = absolute - (position + i + @config[:instruction_size])
 
-            if valid_relative_address?(address)
-              write_address(result, i + 1, address)
+              if valid_relative_address?(address)
+                write_address(result, i + 1, address)
+              end
+
+              i += @config[:instruction_size]
+            else
+              i += 1
             end
-
-            i += @config[:instruction_size]
-          else
-            i += 1
           end
-        end
 
-        result
+          result
+        end
       end
 
       class << self

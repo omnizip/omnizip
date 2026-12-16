@@ -49,37 +49,39 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Encoded binary data
       def encode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-x86", true, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        i = 0
-        limit = data.bytesize - INSTRUCTION_SIZE
+          result = data.b
+          i = 0
+          limit = data.bytesize - INSTRUCTION_SIZE
 
-        while i <= limit
-          opcode = result.getbyte(i)
+          while i <= limit
+            opcode = result.getbyte(i)
 
-          # Check for CALL or JMP instruction
-          if [OPCODE_CALL, OPCODE_JMP].include?(opcode)
-            # Extract relative offset (4 bytes, little-endian)
-            offset = extract_int32_le(result, i + 1)
+            # Check for CALL or JMP instruction
+            if [OPCODE_CALL, OPCODE_JMP].include?(opcode)
+              # Extract relative offset (4 bytes, little-endian)
+              offset = extract_int32_le(result, i + 1)
 
-            # Check if this is a valid relative address
-            # Valid addresses have high byte of 0x00 or 0xFF
-            if valid_relative_address?(offset)
-              # Convert relative to absolute
-              # Address is relative to position AFTER instruction
-              absolute = offset + position + i + INSTRUCTION_SIZE
-              write_int32_le(result, i + 1, absolute)
+              # Check if this is a valid relative address
+              # Valid addresses have high byte of 0x00 or 0xFF
+              if valid_relative_address?(offset)
+                # Convert relative to absolute
+                # Address is relative to position AFTER instruction
+                absolute = offset + position + i + INSTRUCTION_SIZE
+                write_int32_le(result, i + 1, absolute)
+              end
+
+              # Skip past this instruction
+              i += INSTRUCTION_SIZE
+            else
+              i += 1
             end
-
-            # Skip past this instruction
-            i += INSTRUCTION_SIZE
-          else
-            i += 1
           end
-        end
 
-        result
+          result
+        end
       end
 
       # Decode (postprocess) x86 executable data after decompression.
@@ -91,37 +93,39 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Decoded binary data
       def decode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-x86", false, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        i = 0
-        limit = data.bytesize - INSTRUCTION_SIZE
+          result = data.b
+          i = 0
+          limit = data.bytesize - INSTRUCTION_SIZE
 
-        while i <= limit
-          opcode = result.getbyte(i)
+          while i <= limit
+            opcode = result.getbyte(i)
 
-          # Check for CALL or JMP instruction
-          if [OPCODE_CALL, OPCODE_JMP].include?(opcode)
-            # Extract absolute address (4 bytes, little-endian)
-            absolute = extract_int32_le(result, i + 1)
+            # Check for CALL or JMP instruction
+            if [OPCODE_CALL, OPCODE_JMP].include?(opcode)
+              # Extract absolute address (4 bytes, little-endian)
+              absolute = extract_int32_le(result, i + 1)
 
-            # Calculate relative offset
-            # Offset should be relative to position AFTER instruction
-            offset = absolute - (position + i + INSTRUCTION_SIZE)
+              # Calculate relative offset
+              # Offset should be relative to position AFTER instruction
+              offset = absolute - (position + i + INSTRUCTION_SIZE)
 
-            # Check if result is a valid relative address
-            if valid_relative_address?(offset)
-              write_int32_le(result, i + 1, offset)
+              # Check if result is a valid relative address
+              if valid_relative_address?(offset)
+                write_int32_le(result, i + 1, offset)
+              end
+
+              # Skip past this instruction
+              i += INSTRUCTION_SIZE
+            else
+              i += 1
             end
-
-            # Skip past this instruction
-            i += INSTRUCTION_SIZE
-          else
-            i += 1
           end
-        end
 
-        result
+          result
+        end
       end
 
       class << self

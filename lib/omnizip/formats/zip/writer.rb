@@ -426,8 +426,11 @@ central_directory_offset:)
         # Compress using Deflate
         def compress_deflate(data, level)
           require "zlib"
+          rust_level = level.to_i.negative? ? 6 : level.to_i.clamp(0, 9)
           # ZIP uses raw deflate without zlib wrapper
-          Zlib::Deflate.new(level, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH)
+          Backends.compress("deflate", data, rust_level) do
+            Zlib::Deflate.new(level, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH)
+          end
         rescue StandardError => e
           raise Omnizip::CompressionError,
                 "Deflate compression failed: #{e.message}"

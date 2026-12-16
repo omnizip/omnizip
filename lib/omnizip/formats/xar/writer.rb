@@ -346,7 +346,10 @@ module Omnizip
         # @return [String] zlib-wrapped compressed data
         def compress_gzip(data)
           level = @options[:compression_level] || DEFAULT_COMPRESSION_LEVEL
-          Zlib::Deflate.deflate(data, level)
+          rust_level = level.to_i.negative? ? 6 : level.to_i.clamp(0, 9)
+          Backends.compress("zlib", data, rust_level) do
+            Zlib::Deflate.deflate(data, level)
+          end
         end
 
         # Compress with bzip2

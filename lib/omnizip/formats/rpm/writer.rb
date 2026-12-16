@@ -616,9 +616,14 @@ mtime: nil)
         # @param data [String] Uncompressed data
         # @param output [IO] Output IO
         def compress_gzip(data, output)
-          gz = Zlib::GzipWriter.new(output, 9)
-          gz.write(data)
-          gz.finish
+          compressed = Backends.compress("gzip", data, 9) do
+            buffer = StringIO.new(+"".b)
+            gz = Zlib::GzipWriter.new(buffer, 9)
+            gz.write(data)
+            gz.finish
+            buffer.string
+          end
+          output.write(compressed)
         end
 
         # Compress with bzip2

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "stringio"
+
 # Copyright (C) 2025 Ribose Inc.
 #
 # Permission is hereby granted, free of charge, to any person obtaining a
@@ -125,8 +127,15 @@ module Omnizip
       # @return [void]
       def compress(input_stream, output_stream, options = nil)
         input_data = input_stream.read
-        encoder = Encoder.new(output_stream, build_encoder_options(options))
-        encoder.encode_stream(input_data)
+        opts = build_encoder_options(options)
+        codec = lzma_encoder_codec(opts)
+        compressed = Backends.compress(codec, input_data, 5) do
+          buffer = StringIO.new
+          buffer.set_encoding(Encoding::BINARY)
+          Encoder.new(buffer, opts).encode_stream(input_data)
+          buffer.string
+        end
+        output_stream.write(compressed)
       end
 
       # Decompress LZMA-compressed data
@@ -159,12 +168,55 @@ module Omnizip
         # allowed: options is a public parameter; the body needs #key? and #[]
         decoder_opts[:uncompressed_size] ||= options[:size] if options.respond_to?(:key?) && options.key?(:size)
 
-        decoder = Decoder.new(input_stream, decoder_opts)
-        decoder.decode_stream(output_stream)
+        input_data = input_stream.read
+        codec = lzma_decoder_codec(decoder_opts)
+        decoded = Backends.decompress(codec, input_data, Backends::UNKNOWN_LENGTH) do
+          decoder = Decoder.new(StringIO.new(input_data), decoder_opts)
+          buffer = StringIO.new
+          buffer.set_encoding(Encoding::BINARY)
+          decoder.decode_stream(buffer)
+          buffer.string
+        end
+        output_stream.write(decoded)
         output_stream
       end
 
       private
+
+      # FFI codec string for the encoder path. The Ruby SDK/XZ default
+      # writes a 13-byte header with an unknown (all-0xFF) size and an
+      # EOS marker; raw mode skips both. Formats::LzmaAlone uses the
+      # size-carrying lzma-alone path instead.
+      def lzma_encoder_codec(opts)
+        lc = opts[:lc] || 3
+        lp = opts[:lp] || 0
+        pb = opts[:pb] || 2
+        dict = opts[:dict_size] || (4 * 1024 * 1024)
+        if opts[:raw_mode] && !opts[:xz_compatible]
+          "lzma1:lc=#{lc},lp=#{lp},pb=#{pb},dict=#{dict},eopm=0"
+        else
+          "lzma-alone:lc=#{lc},lp=#{lp},pb=#{pb},dict=#{dict},size=unknown"
+        end
+      end
+
+      # FFI codec string for the decoder path. Header-carrying streams
+      # use lzma-alone; 7z/raw streams (lzma2_mode) carry parameters
+      # externally and use the raw LZMA1 codec with the known size.
+      def lzma_decoder_codec(opts)
+        return "lzma-alone" unless opts[:lzma2_mode]
+
+        lc = opts[:lc] || @lc || 3
+        lp = opts[:lp] || @lp || 0
+        pb = opts[:pb] || @pb || 2
+        dict = opts[:dict_size] || @dict_size || (4 * 1024 * 1024)
+        size = opts[:uncompressed_size] || @uncompressed_size
+        size_arg = if size.nil? || size == 0xFFFFFFFFFFFFFFFF
+                     "unknown"
+                   else
+                     size
+                   end
+        "lzma1:lc=#{lc},lp=#{lp},pb=#{pb},dict=#{dict},size=#{size_arg},eopm=1"
+      end
 
       # Build encoder options from compression options
       #

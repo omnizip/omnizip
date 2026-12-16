@@ -390,7 +390,13 @@ module Omnizip
           case compressor
           when "gzip"
             require "zlib"
-            Zlib::GzipReader.new(io)
+            data = io.read
+            plain = Backends.decompress(
+              "gzip", data, Backends::UNKNOWN_LENGTH
+            ) do
+              Zlib::GzipReader.new(StringIO.new(data)).read
+            end
+            StringIO.new(plain)
           when "bzip2"
             # Bzip2 decompressor needs the whole data
             Omnizip::Algorithms::Bzip2::Decompressor.new.decompress(io.read)

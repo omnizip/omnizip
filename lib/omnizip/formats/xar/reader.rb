@@ -248,30 +248,41 @@ module Omnizip
 
           # Method 1: Standard zlib format (with header)
           begin
-            result = Zlib::Inflate.inflate(data)
-            return result
-          rescue Zlib::Error
+            return Backends.decompress(
+              "zlib", data, Backends::UNKNOWN_LENGTH
+            ) do
+              Zlib::Inflate.inflate(data)
+            end
+          rescue StandardError
             # Continue to next method
           end
 
           # Method 2: Raw deflate (some implementations may use this)
           begin
-            inf = Zlib::Inflate.new(-Zlib::MAX_WBITS)
-            result = inf.inflate(data)
-            inf.finish
-            inf.close
-            return result
-          rescue Zlib::Error
+            return Backends.decompress(
+              "deflate", data, Backends::UNKNOWN_LENGTH
+            ) do
+              inf = Zlib::Inflate.new(-Zlib::MAX_WBITS)
+              result = inf.inflate(data)
+              inf.finish
+              inf.close
+              result
+            end
+          rescue StandardError
             # Continue to next method
           end
 
           # Method 3: Raw deflate without finish (for truncated data)
           begin
-            inf = Zlib::Inflate.new(-Zlib::MAX_WBITS)
-            result = inf.inflate(data)
-            inf.close
-            result
-          rescue Zlib::Error => e
+            Backends.decompress(
+              "deflate", data, Backends::UNKNOWN_LENGTH
+            ) do
+              inf = Zlib::Inflate.new(-Zlib::MAX_WBITS)
+              result = inf.inflate(data)
+              inf.close
+              result
+            end
+          rescue StandardError => e
             raise Omnizip::DecompressionError, "Failed to decompress data: #{e.message}"
           end
         end

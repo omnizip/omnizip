@@ -52,58 +52,60 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Encoded binary data
       def encode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-arm64", true, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        pc = position - INSTRUCTION_SIZE
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          pc = position - INSTRUCTION_SIZE
 
-        while i < size
-          instruction = extract_uint32_le(result, i)
-          pc += INSTRUCTION_SIZE
+          while i < size
+            instruction = extract_uint32_le(result, i)
+            pc += INSTRUCTION_SIZE
 
-          # Check for B/BL instruction (0x94xxxxxx)
-          if (instruction & MASK_B_BL) == OPCODE_B_BL
-            # Extract 26-bit offset, sign-extend, and convert
-            offset = sign_extend_26(instruction & 0x03FFFFFF)
-            absolute = (offset << 2) + pc
-            new_instruction = OPCODE_B_BL | ((absolute >> 2) & 0x03FFFFFF)
-            write_uint32_le(result, i, new_instruction)
+            # Check for B/BL instruction (0x94xxxxxx)
+            if (instruction & MASK_B_BL) == OPCODE_B_BL
+              # Extract 26-bit offset, sign-extend, and convert
+              offset = sign_extend_26(instruction & 0x03FFFFFF)
+              absolute = (offset << 2) + pc
+              new_instruction = OPCODE_B_BL | ((absolute >> 2) & 0x03FFFFFF)
+              write_uint32_le(result, i, new_instruction)
+              i += INSTRUCTION_SIZE
+              next
+            end
+
+            # Check for ADRP instruction (0x90xxxxxx or 0xB0xxxxxx variants)
+            if (instruction & MASK_ADRP) == OPCODE_ADRP
+              # Extract immlo (bits [30:29]) and immhi (bits [23:5])
+              immlo = (instruction >> 29) & 0x3
+              immhi = (instruction >> 5) & 0x7FFFF
+
+              # Combine into 21-bit offset
+              offset = (immhi << 2) | immlo
+
+              # Sign-extend 21-bit to full integer
+              offset = sign_extend_21(offset)
+
+              # Convert to absolute address (page-aligned, << 12)
+              absolute = (offset << 12) + (pc & ~0xFFF)
+
+              # Encode back
+              absolute >>= 12
+              new_immlo = absolute & 0x3
+              new_immhi = (absolute >> 2) & 0x7FFFF
+
+              new_instruction = (instruction & 0x9F00001F) |
+                (new_immlo << 29) |
+                (new_immhi << 5)
+              write_uint32_le(result, i, new_instruction)
+            end
+
             i += INSTRUCTION_SIZE
-            next
           end
 
-          # Check for ADRP instruction (0x90xxxxxx or 0xB0xxxxxx variants)
-          if (instruction & MASK_ADRP) == OPCODE_ADRP
-            # Extract immlo (bits [30:29]) and immhi (bits [23:5])
-            immlo = (instruction >> 29) & 0x3
-            immhi = (instruction >> 5) & 0x7FFFF
-
-            # Combine into 21-bit offset
-            offset = (immhi << 2) | immlo
-
-            # Sign-extend 21-bit to full integer
-            offset = sign_extend_21(offset)
-
-            # Convert to absolute address (page-aligned, << 12)
-            absolute = (offset << 12) + (pc & ~0xFFF)
-
-            # Encode back
-            absolute >>= 12
-            new_immlo = absolute & 0x3
-            new_immhi = (absolute >> 2) & 0x7FFFF
-
-            new_instruction = (instruction & 0x9F00001F) |
-              (new_immlo << 29) |
-              (new_immhi << 5)
-            write_uint32_le(result, i, new_instruction)
-          end
-
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       # Decode (postprocess) ARM64 executable data after decompression.
@@ -115,54 +117,56 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Decoded binary data
       def decode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-arm64", false, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        pc = position - INSTRUCTION_SIZE
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          pc = position - INSTRUCTION_SIZE
 
-        while i < size
-          instruction = extract_uint32_le(result, i)
-          pc += INSTRUCTION_SIZE
+          while i < size
+            instruction = extract_uint32_le(result, i)
+            pc += INSTRUCTION_SIZE
 
-          # Check for B/BL instruction
-          if (instruction & MASK_B_BL) == OPCODE_B_BL
-            # Extract absolute address and convert to relative offset
-            absolute = (instruction & 0x03FFFFFF) << 2
-            offset = (absolute - pc) >> 2
-            new_instruction = OPCODE_B_BL | (offset & 0x03FFFFFF)
-            write_uint32_le(result, i, new_instruction)
+            # Check for B/BL instruction
+            if (instruction & MASK_B_BL) == OPCODE_B_BL
+              # Extract absolute address and convert to relative offset
+              absolute = (instruction & 0x03FFFFFF) << 2
+              offset = (absolute - pc) >> 2
+              new_instruction = OPCODE_B_BL | (offset & 0x03FFFFFF)
+              write_uint32_le(result, i, new_instruction)
+              i += INSTRUCTION_SIZE
+              next
+            end
+
+            # Check for ADRP instruction
+            if (instruction & MASK_ADRP) == OPCODE_ADRP
+              # Extract immlo and immhi
+              immlo = (instruction >> 29) & 0x3
+              immhi = (instruction >> 5) & 0x7FFFF
+
+              # Combine into absolute page address
+              absolute = ((immhi << 2) | immlo) << 12
+
+              # Convert to relative offset
+              offset = (absolute - (pc & ~0xFFF)) >> 12
+
+              # Encode back as 21-bit value
+              new_immlo = offset & 0x3
+              new_immhi = (offset >> 2) & 0x7FFFF
+
+              new_instruction = (instruction & 0x9F00001F) |
+                (new_immlo << 29) |
+                (new_immhi << 5)
+              write_uint32_le(result, i, new_instruction)
+            end
+
             i += INSTRUCTION_SIZE
-            next
           end
 
-          # Check for ADRP instruction
-          if (instruction & MASK_ADRP) == OPCODE_ADRP
-            # Extract immlo and immhi
-            immlo = (instruction >> 29) & 0x3
-            immhi = (instruction >> 5) & 0x7FFFF
-
-            # Combine into absolute page address
-            absolute = ((immhi << 2) | immlo) << 12
-
-            # Convert to relative offset
-            offset = (absolute - (pc & ~0xFFF)) >> 12
-
-            # Encode back as 21-bit value
-            new_immlo = offset & 0x3
-            new_immhi = (offset >> 2) & 0x7FFFF
-
-            new_instruction = (instruction & 0x9F00001F) |
-              (new_immlo << 29) |
-              (new_immhi << 5)
-            write_uint32_le(result, i, new_instruction)
-          end
-
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       class << self

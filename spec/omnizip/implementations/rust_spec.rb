@@ -20,6 +20,8 @@ end
 # pure-Ruby-only environment must stay green.
 RSpec.describe "cross-tier differential" do
   let(:library) do
+    return nil unless defined?(Fiddle)
+
     path = ENV["OMNIZIP_FFI_DYLIB"] ||
       File.expand_path("../../../omnizip-rs/target/release/libomnizip_ffi.dylib", __dir__)
     return nil unless File.file?(path)

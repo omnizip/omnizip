@@ -151,6 +151,25 @@ module Omnizip
           rescue ::FFI::NotFoundError
             nil
           end
+          # Additive filter/checksum symbols (older cdylibs lack them).
+          begin
+            mod.attach_function :ozip_filter,
+                                %i[string int int64 buffer_in size_t pointer], :pointer
+            mod.attach_function :ozip_bcj2_decode,
+                                %i[buffer_in size_t buffer_in size_t buffer_in size_t
+                                   buffer_in size_t int64 size_t pointer], :pointer
+            mod.attach_function :ozip_xz_delta_new, [:uint32], :pointer
+            mod.attach_function :ozip_xz_delta_process,
+                                %i[pointer int buffer_in size_t pointer], :pointer
+            mod.attach_function :ozip_xz_delta_reset, [:pointer], :void
+            mod.attach_function :ozip_xz_delta_close, [:pointer], :void
+            mod.attach_function :ozip_checksum_update,
+                                %i[string buffer_in buffer_in size_t pointer], :int
+            mod.attach_function :ozip_lzma2_decode,
+                                %i[int uint64 buffer_in size_t pointer pointer], :pointer
+          rescue ::FFI::NotFoundError
+            nil
+          end
           mod
         end
 
@@ -567,6 +586,100 @@ module Omnizip
 
         def rar4_writer_close(handle)
           mod.ozip_rar4_writer_close(handle)
+        end
+
+        # ---- Ruby-compatible filter / checksum surface ----
+
+        def supports_filters?
+          # allowed: feature detection on optional cdylib symbols.
+          mod.respond_to?(:ozip_filter) &&
+            # allowed: feature detection on optional cdylib symbols.
+            mod.respond_to?(:ozip_bcj2_decode) &&
+            # allowed: feature detection on optional cdylib symbols.
+            mod.respond_to?(:ozip_xz_delta_new)
+        end
+
+        def supports_checksums?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_checksum_update)
+        end
+
+        def filter_apply(name, encode, data, position)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_filter(
+            name.to_s, encode ? 1 : 0, position.to_i,
+            data, data.bytesize, out_len
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def bcj2_decode(main, call_stream, jump, rc, position, expected_size)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_bcj2_decode(
+            main, main.bytesize,
+            call_stream, call_stream.bytesize,
+            jump, jump.bytesize,
+            rc, rc.bytesize,
+            position.to_i, expected_size.to_i, out_len
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def xz_delta_new(distance)
+          ptr = mod.ozip_xz_delta_new(distance.to_i)
+          raise Rust::Error, last_error if ptr.null?
+
+          ptr
+        end
+
+        def xz_delta_process(handle, encode, data)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_xz_delta_process(
+            handle, encode ? 1 : 0, data, data.bytesize, out_len
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          take(ptr, out_len.read_ulong)
+        end
+
+        def xz_delta_reset(handle)
+          mod.ozip_xz_delta_reset(handle)
+        end
+
+        def xz_delta_close(handle)
+          mod.ozip_xz_delta_close(handle)
+        end
+
+        def supports_lzma2_decode?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_lzma2_decode)
+        end
+
+        def lzma2_decode(standalone, dict_size, data)
+          consumed = ::FFI::MemoryPointer.new(:size_t)
+          out_len = ::FFI::MemoryPointer.new(:size_t)
+          ptr = mod.ozip_lzma2_decode(
+            standalone ? 1 : 0, dict_size.to_i, data, data.bytesize,
+            consumed, out_len
+          )
+          raise Rust::Error, last_error if ptr.null?
+
+          [take(ptr, out_len.read_ulong), consumed.read_ulong]
+        end
+
+        def checksum_update(name, state, data)
+          state_bytes = [state].pack("Q<")
+          out_buf = ::FFI::MemoryPointer.new(:uint8, 8)
+          rc = mod.ozip_checksum_update(
+            name.to_s, state_bytes, data, data.bytesize, out_buf
+          )
+          raise Rust::Error, last_error unless rc.zero?
+
+          out_buf.get_uint64(0)
         end
       end
     end

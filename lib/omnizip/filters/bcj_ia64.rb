@@ -44,27 +44,29 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Encoded binary data
       def encode(data, position = 0)
-        return data.dup if data.bytesize < BUNDLE_SIZE
+        Backends.filter("bcj-ia64", true, data, position) do
+          return data.dup if data.bytesize < BUNDLE_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(BUNDLE_SIZE - 1)
-        i = 0
-        pc = (position >> 4) << 1
+          result = data.b
+          size = data.bytesize & ~(BUNDLE_SIZE - 1)
+          i = 0
+          pc = (position >> 4) << 1
 
-        while i < size
-          # Check template byte for slots with potential branches
-          template = result.getbyte(i) & 0x1E
-          mask = (TEMPLATE_MASKS >> template) & 3
-          pc += 2
+          while i < size
+            # Check template byte for slots with potential branches
+            template = result.getbyte(i) & 0x1E
+            mask = (TEMPLATE_MASKS >> template) & 3
+            pc += 2
 
-          i += BUNDLE_SIZE
-          next if mask.zero?
+            i += BUNDLE_SIZE
+            next if mask.zero?
 
-          # Process each marked slot
-          process_bundle_slots(result, i - BUNDLE_SIZE, mask, pc, true)
+            # Process each marked slot
+            process_bundle_slots(result, i - BUNDLE_SIZE, mask, pc, true)
+          end
+
+          result
         end
-
-        result
       end
 
       # Decode (postprocess) IA-64 executable data after decompression.
@@ -76,27 +78,29 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Decoded binary data
       def decode(data, position = 0)
-        return data.dup if data.bytesize < BUNDLE_SIZE
+        Backends.filter("bcj-ia64", false, data, position) do
+          return data.dup if data.bytesize < BUNDLE_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(BUNDLE_SIZE - 1)
-        i = 0
-        pc = (position >> 4) << 1
+          result = data.b
+          size = data.bytesize & ~(BUNDLE_SIZE - 1)
+          i = 0
+          pc = (position >> 4) << 1
 
-        while i < size
-          # Check template byte for slots with potential branches
-          template = result.getbyte(i) & 0x1E
-          mask = (TEMPLATE_MASKS >> template) & 3
-          pc += 2
+          while i < size
+            # Check template byte for slots with potential branches
+            template = result.getbyte(i) & 0x1E
+            mask = (TEMPLATE_MASKS >> template) & 3
+            pc += 2
 
-          i += BUNDLE_SIZE
-          next if mask.zero?
+            i += BUNDLE_SIZE
+            next if mask.zero?
 
-          # Process each marked slot
-          process_bundle_slots(result, i - BUNDLE_SIZE, mask, pc, false)
+            # Process each marked slot
+            process_bundle_slots(result, i - BUNDLE_SIZE, mask, pc, false)
+          end
+
+          result
         end
-
-        result
       end
 
       class << self

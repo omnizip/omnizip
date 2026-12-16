@@ -91,6 +91,15 @@ module Omnizip
           end
 
           def encode(input_data)
+            codec = "lzma2:lc=#{@lc},lp=#{@lp},pb=#{@pb}," \
+                    "dict=#{@dict_size},standalone=#{@standalone ? 1 : 0}"
+            Backends.compress(codec, input_data, 6) do
+              encode_ruby(input_data)
+            end
+          end
+
+          # Pure-Ruby LZMA2 chunk encoder (reference / fallback).
+          def encode_ruby(input_data)
             # CRITICAL: Reset match finder state for each encoding session
             # This ensures hash table and hash chain start fresh for each Xz.create call
             @match_finder.reset

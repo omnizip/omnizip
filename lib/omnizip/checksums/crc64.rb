@@ -94,6 +94,12 @@ module Omnizip
       def self.lookup_table
         TABLE
       end
+
+      protected
+
+      def native_codec_name
+        "crc64"
+      end
     end
   end
 end

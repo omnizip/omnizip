@@ -106,22 +106,24 @@ distance: DEFAULT_DISTANCE)
       #   Delta)
       # @return [String] Encoded binary data
       def encode(data, _position = 0)
-        return data.dup if data.empty?
+        Backends.filter("delta:dist=#{distance}", true, data, 0) do
+          return data.dup if data.empty?
 
-        source = data.b
-        result = data.b
-        size = data.bytesize
+          source = data.b
+          result = data.b
+          size = data.bytesize
 
-        # Process bytes starting from distance
-        distance.upto(size - 1) do |i|
-          current = source.getbyte(i)
-          previous = source.getbyte(i - distance)
-          # Compute difference with wrap-around
-          diff = (current - previous) & 0xFF
-          result.setbyte(i, diff)
+          # Process bytes starting from distance
+          distance.upto(size - 1) do |i|
+            current = source.getbyte(i)
+            previous = source.getbyte(i - distance)
+            # Compute difference with wrap-around
+            diff = (current - previous) & 0xFF
+            result.setbyte(i, diff)
+          end
+
+          result
         end
-
-        result
       end
 
       # Decode (postprocess) data by restoring from differences.
@@ -136,22 +138,24 @@ distance: DEFAULT_DISTANCE)
       #   Delta)
       # @return [String] Decoded binary data
       def decode(data, _position = 0)
-        return data.dup if data.empty?
+        Backends.filter("delta:dist=#{distance}", false, data, 0) do
+          return data.dup if data.empty?
 
-        source = data.b
-        result = data.b
-        size = data.bytesize
+          source = data.b
+          result = data.b
+          size = data.bytesize
 
-        # Process bytes starting from distance
-        distance.upto(size - 1) do |i|
-          diff = source.getbyte(i)
-          previous = result.getbyte(i - distance)
-          # Restore original value with wrap-around
-          original = (diff + previous) & 0xFF
-          result.setbyte(i, original)
+          # Process bytes starting from distance
+          distance.upto(size - 1) do |i|
+            diff = source.getbyte(i)
+            previous = result.getbyte(i - distance)
+            # Restore original value with wrap-around
+            original = (diff + previous) & 0xFF
+            result.setbyte(i, original)
+          end
+
+          result
         end
-
-        result
       end
 
       class << self

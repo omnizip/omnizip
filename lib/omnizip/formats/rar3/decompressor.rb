@@ -54,8 +54,10 @@ module Omnizip
         # @param data [String] The compressed data
         # @return [String] The decompressed data
         def decompress_deflate(data)
-          Zlib::Inflate.inflate(data)
-        rescue Zlib::Error => e
+          Backends.decompress("zlib", data, Backends::UNKNOWN_LENGTH) do
+            Zlib::Inflate.inflate(data)
+          end
+        rescue StandardError => e
           raise FormatError, "Decompression failed: #{e.message}"
         end
       end

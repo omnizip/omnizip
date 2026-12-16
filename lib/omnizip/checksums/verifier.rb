@@ -53,7 +53,7 @@ module Omnizip
       # @param expected [Integer] Expected CRC32 value
       # @return [Boolean] True if checksum matches
       def self.verify_crc32(data, expected)
-        Zlib.crc32(data) == expected
+        Crc32.calculate(data) == expected
       end
 
       # Verify CRC64 checksum
@@ -116,7 +116,7 @@ module Omnizip
         when CHECK_NONE
           ""
         when CHECK_CRC32
-          [Zlib.crc32(data)].pack("V")
+          [Crc32.calculate(data)].pack("V")
         when CHECK_CRC64
           [Crc64.calculate(data)].pack("Q<")
         when CHECK_SHA256

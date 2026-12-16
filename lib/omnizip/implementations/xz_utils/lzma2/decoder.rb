@@ -33,7 +33,7 @@ module Omnizip
         class Decoder
           include Omnizip::Algorithms::LZMA2Const
 
-          attr_reader :dict_size
+          attr_reader :dict_size, :bytes_consumed
 
           # Initialize the decoder
           #
@@ -45,6 +45,7 @@ module Omnizip
             @input = input
             @options = options
             @raw_mode = options[:raw_mode] || false
+            @bytes_consumed = nil
 
             if @raw_mode
               # In raw_mode (XZ format), property byte is provided by caller
@@ -69,6 +70,40 @@ module Omnizip
           #
           # @return [String] Decompressed data
           def decode_stream
+            unless Backends.lzma2_decode_available?
+              @bytes_consumed = nil
+              return decode_stream_ruby
+            end
+
+            input_data = (@input.read || "").b
+            standalone = !@raw_mode
+            native_input = if standalone
+                             out = String.new(encoding: Encoding::BINARY)
+                             if defined?(@property_byte) && @property_byte
+                               out << [@property_byte].pack("C")
+                             end
+                             out << input_data
+                             out
+                           else
+                             input_data
+                           end
+            native = Backends.lzma2_decode(
+              native_input, standalone: standalone, dict_size: @dict_size
+            )
+            if native
+              @bytes_consumed = native[1]
+              return native[0]
+            end
+
+            @input = StringIO.new(input_data)
+            @input.set_encoding(Encoding::BINARY)
+            result = decode_stream_ruby
+            @bytes_consumed = (standalone ? 1 : 0) + @input.pos
+            result
+          end
+
+          # Pure-Ruby LZMA2 chunk decoder (reference / fallback).
+          def decode_stream_ruby
             output_io = StringIO.new
             output_io.set_encoding("ASCII-8BIT")
 
@@ -143,6 +178,7 @@ module Omnizip
             prop_byte = @input.getbyte
             raise Omnizip::FormatError, "Invalid LZMA2 header" if prop_byte.nil?
 
+            @property_byte = prop_byte
             @properties = Omnizip::Algorithms::LZMA2::Properties.from_byte(prop_byte)
             @dict_size = Omnizip::DictionarySizeLimit.validate!(
               @properties.actual_dict_size,

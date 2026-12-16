@@ -235,7 +235,9 @@ module Omnizip
       # Decompress using Deflate
       def decompress_deflate(data)
         require "zlib"
-        Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(data)
+        Backends.decompress("deflate", data, Backends::UNKNOWN_LENGTH) do
+          Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(data)
+        end
       rescue StandardError => e
         raise Omnizip::DecompressionError,
               "Deflate decompression failed: #{e.message}"

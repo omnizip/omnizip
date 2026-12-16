@@ -591,8 +591,13 @@ module Omnizip
           # Save decompressed data for filter chain processing
           @decompressed_data = uncompressed_data
 
+          # Prefer the decoder's own consumed count (the Rust tier
+          # reports the exact LZMA2 byte span); fall back to the
+          # counting stream for the pure-Ruby path.
+          consumed = decoder.bytes_consumed || input_buffer.bytes_read
+
           # Return both data and bytes consumed
-          [uncompressed_data, input_buffer.bytes_read]
+          [uncompressed_data, consumed]
         end
 
         # Decode LZMA2 data

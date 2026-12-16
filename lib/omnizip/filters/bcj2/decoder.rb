@@ -60,6 +60,18 @@ module Omnizip
       # @return [String] Decoded binary data
       # @raise [Omnizip::DecompressionError] If output exceeds buffer capacity when expected_size is nil
       def decode(expected_size = nil)
+        decoded = Backends.bcj2_decode(
+          @streams, position: @ip, expected_size: expected_size
+        ) do
+          return decode_ruby(expected_size)
+        end
+        @ip += decoded.bytesize
+        @ip &= 0xFFFFFFFF
+        decoded
+      end
+
+      # Pure-Ruby BCJ2 decode path (reference / fallback).
+      def decode_ruby(expected_size = nil)
         main_data = @streams.main
         main_size = main_data.bytesize
 

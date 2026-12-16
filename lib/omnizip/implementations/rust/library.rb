@@ -1,8 +1,12 @@
 # frozen_string_literal: true
 
 begin
-  # Ruby 4.0 moved fiddle out of the default gems.
-  require "fiddle"
+  # Ruby 4.0 moved fiddle out of the default gems. Under Bundler a
+  # missing fiddle triggers a RubyGems warning before LoadError, so
+  # only attempt the require when the bundle can supply it.
+  fiddle_available = !defined?(Bundler) ||
+    Gem.loaded_specs.key?("fiddle") || RUBY_VERSION < "4.0"
+  require "fiddle" if fiddle_available
   require "pathname"
 rescue LoadError
   # :nocov:
@@ -29,7 +33,7 @@ module Omnizip
         # acceleration surface (both directions by default — Rust is
         # the authority; Ruby is the fallback).
         CODECS = %w[
-          bzip2 zstd lzma xz lzma-alone lzip
+          bzip2 zstd lzma xz lzma-alone lzma1 lzma2 lzip
           deflate deflate64 zlib gzip ppmd7 ppmd8
         ].freeze
 

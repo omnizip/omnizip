@@ -47,39 +47,41 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Encoded binary data
       def encode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-arm", true, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        # PC starts at position + 4 (as per C implementation)
-        pc = position + 4
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          # PC starts at position + 4 (as per C implementation)
+          pc = position + 4
 
-        while i < size
-          # Advance PC to current instruction position
-          current_pc = pc + i
+          while i < size
+            # Advance PC to current instruction position
+            current_pc = pc + i
 
-          # Check if last byte is 0xEB (BL instruction)
-          if result.getbyte(i + 3) == OPCODE_BL
-            # Extract full 32-bit instruction value
-            instruction = extract_uint32_le(result, i)
+            # Check if last byte is 0xEB (BL instruction)
+            if result.getbyte(i + 3) == OPCODE_BL
+              # Extract full 32-bit instruction value
+              instruction = extract_uint32_le(result, i)
 
-            # Calculate word offset from PC
-            word_offset = current_pc >> 2
+              # Calculate word offset from PC
+              word_offset = current_pc >> 2
 
-            # Add word offset to instruction value
-            instruction += word_offset
+              # Add word offset to instruction value
+              instruction += word_offset
 
-            # Mask to 24-bit and combine with opcode
-            instruction = (instruction & OFFSET_MASK) | 0xEB000000
+              # Mask to 24-bit and combine with opcode
+              instruction = (instruction & OFFSET_MASK) | 0xEB000000
 
-            write_uint32_le(result, i, instruction)
+              write_uint32_le(result, i, instruction)
+            end
+
+            i += INSTRUCTION_SIZE
           end
 
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       # Decode (postprocess) ARM executable data after decompression.
@@ -91,39 +93,41 @@ module Omnizip
       # @param position [Integer] Current stream position
       # @return [String] Decoded binary data
       def decode(data, position = 0)
-        return data.dup if data.bytesize < INSTRUCTION_SIZE
+        Backends.filter("bcj-arm", false, data, position) do
+          return data.dup if data.bytesize < INSTRUCTION_SIZE
 
-        result = data.b
-        size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
-        i = 0
-        # PC starts at position + 4 (as per C implementation)
-        pc = position + 4
+          result = data.b
+          size = data.bytesize & ~(INSTRUCTION_SIZE - 1)
+          i = 0
+          # PC starts at position + 4 (as per C implementation)
+          pc = position + 4
 
-        while i < size
-          # Advance PC to current instruction position
-          current_pc = pc + i
+          while i < size
+            # Advance PC to current instruction position
+            current_pc = pc + i
 
-          # Check if last byte is 0xEB (BL instruction)
-          if result.getbyte(i + 3) == OPCODE_BL
-            # Extract full 32-bit instruction value
-            instruction = extract_uint32_le(result, i)
+            # Check if last byte is 0xEB (BL instruction)
+            if result.getbyte(i + 3) == OPCODE_BL
+              # Extract full 32-bit instruction value
+              instruction = extract_uint32_le(result, i)
 
-            # Calculate word offset from PC
-            word_offset = current_pc >> 2
+              # Calculate word offset from PC
+              word_offset = current_pc >> 2
 
-            # Subtract word offset from instruction value
-            instruction -= word_offset
+              # Subtract word offset from instruction value
+              instruction -= word_offset
 
-            # Mask to 24-bit and combine with opcode
-            instruction = (instruction & OFFSET_MASK) | 0xEB000000
+              # Mask to 24-bit and combine with opcode
+              instruction = (instruction & OFFSET_MASK) | 0xEB000000
 
-            write_uint32_le(result, i, instruction)
+              write_uint32_le(result, i, instruction)
+            end
+
+            i += INSTRUCTION_SIZE
           end
 
-          i += INSTRUCTION_SIZE
+          result
         end
-
-        result
       end
 
       class << self
