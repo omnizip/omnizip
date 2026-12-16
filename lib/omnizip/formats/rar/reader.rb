@@ -73,8 +73,10 @@ module Omnizip
           if entry.directory?
             FileUtils.mkdir_p(output_path)
           else
-            # Try native decompression first, fall back to external
-            if @use_native && native_decompression_available?(entry)
+            tier = rust_tier_entry(entry_name, password)
+            if tier
+              File.binwrite(output_path, tier)
+            elsif @use_native && native_decompression_available?(entry)
               extract_entry_native(entry, output_path)
             else
               extract_entry_external(entry_name, output_path, password)
@@ -94,9 +96,11 @@ module Omnizip
           ensure_open
           FileUtils.mkdir_p(output_dir)
 
-          # Use decompressor to extract all
           base_path = @volume_manager.first_volume&.path || @file_path
-          Decompressor.extract(base_path, output_dir, password: password)
+          unless rust_tier_extract_all(base_path, output_dir, password)
+            # Use decompressor to extract all
+            Decompressor.extract(base_path, output_dir, password: password)
+          end
 
           # Set timestamps for extracted files
           @entries.each do |entry|
@@ -138,6 +142,21 @@ module Omnizip
         end
 
         private
+
+        # Rust tier extraction helpers; nil/false falls back.
+        def rust_tier_entry(entry_name, password)
+          return nil unless defined?(Omnizip::Backends)
+
+          Omnizip::Backends.archive_read_entry(@file_path, entry_name,
+                                               password: password)
+        end
+
+        def rust_tier_extract_all(base_path, output_dir, password)
+          return false unless defined?(Omnizip::Backends)
+
+          Omnizip::Backends.archive_extract_to(base_path, output_dir,
+                                               password: password)
+        end
 
         # Parse the archive once, on demand
         def ensure_open
