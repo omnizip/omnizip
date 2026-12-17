@@ -187,7 +187,7 @@ compression: :deflate, level: 6)
       def write_local_file_header
         header = Omnizip::Formats::Zip::LocalFileHeader.new(
           version_needed: version_for_method(@current_entry[:compression]),
-          flags: FLAG_UTF8,
+          flags: flags_for_method(@current_entry[:compression]),
           compression_method: @current_entry[:directory] ? COMPRESSION_STORE : @current_entry[:compression],
           last_mod_time: dos_time(@current_entry[:time]),
           last_mod_date: dos_date(@current_entry[:time]),
@@ -234,7 +234,7 @@ compression: :deflate, level: 6)
           header = Omnizip::Formats::Zip::CentralDirectoryHeader.new(
             version_made_by: VERSION_MADE_BY_UNIX | version_for_method(entry[:compression]),
             version_needed: version_for_method(entry[:compression]),
-            flags: FLAG_UTF8,
+            flags: flags_for_method(entry[:compression]),
             compression_method: entry[:directory] ? COMPRESSION_STORE : entry[:compression],
             last_mod_time: dos_time(entry[:time]),
             last_mod_date: dos_date(entry[:time]),
@@ -292,8 +292,13 @@ compression: :deflate, level: 6)
 
       # Compress using LZMA
       def compress_lzma(data, level)
-        algorithm = Omnizip::AlgorithmRegistry.get(:lzma)
-        algorithm.compress(data, level: level)
+        Omnizip::Formats::Zip::LzmaCodec.encode(data, level: level || 6)
+      end
+
+      def flags_for_method(method)
+        flags = FLAG_UTF8
+        flags |= FLAG_LZMA_EOS if method == COMPRESSION_LZMA
+        flags
       end
 
       # Compress using Zstandard
