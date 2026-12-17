@@ -354,8 +354,13 @@ dereference_links: false)
 
         # Decompress using LZMA
         def decompress_lzma(data, uncompressed_size)
-          algorithm = AlgorithmRegistry.get(:lzma)
-          algorithm.decompress(data, uncompressed_size: uncompressed_size)
+          Omnizip::Formats::Zip::LzmaCodec.decode(
+            data, uncompressed_size: uncompressed_size,
+                  fallback: lambda do
+                    algorithm = AlgorithmRegistry.get(:lzma)
+                    algorithm.decompress(data, uncompressed_size: uncompressed_size)
+                  end
+          )
         rescue StandardError => e
           raise Omnizip::DecompressionError,
                 "LZMA decompression failed: #{e.message}"

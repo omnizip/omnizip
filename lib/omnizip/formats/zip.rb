@@ -20,6 +20,7 @@ module Omnizip
       autoload :Writer, "omnizip/formats/zip/writer"
       autoload :UnixExtraField, "omnizip/formats/zip/unix_extra_field"
       autoload :Filename, "omnizip/formats/zip/filename"
+      autoload :LzmaCodec, "omnizip/formats/zip/lzma_codec"
 
       class << self
         # Read a ZIP archive

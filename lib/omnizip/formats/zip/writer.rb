@@ -334,7 +334,7 @@ module Omnizip
 
           LocalFileHeader.new(
             version_needed: version_for_method(compression_method),
-            flags: FLAG_UTF8,
+            flags: flags_for_method(compression_method),
             compression_method: entry[:directory] ? COMPRESSION_STORE : compression_method,
             last_mod_time: dos_time(mtime),
             last_mod_date: dos_date(mtime),
@@ -373,7 +373,7 @@ local_header_offset)
           CentralDirectoryHeader.new(
             version_made_by: VERSION_MADE_BY_UNIX | version_for_method(compression_method),
             version_needed: version_for_method(compression_method),
-            flags: FLAG_UTF8,
+            flags: flags_for_method(compression_method),
             compression_method: entry[:directory] ? COMPRESSION_STORE : compression_method,
             last_mod_time: dos_time(mtime),
             last_mod_date: dos_date(mtime),
@@ -456,8 +456,7 @@ central_directory_offset:)
 
         # Compress using LZMA
         def compress_lzma(data, level)
-          algorithm = AlgorithmRegistry.get(:lzma)
-          algorithm.compress(data, level: level)
+          Omnizip::Formats::Zip::LzmaCodec.encode(data, level: level || 6)
         rescue StandardError => e
           raise Omnizip::CompressionError,
                 "LZMA compression failed: #{e.message}"
@@ -475,6 +474,13 @@ central_directory_offset:)
         # Calculate CRC32 checksum
         def calculate_crc32(data)
           Omnizip::Checksums::Crc32.new.tap { |c| c.update(data) }.finalize
+        end
+
+        # General-purpose flags for a method (LZMA needs the EOS marker bit).
+        def flags_for_method(method)
+          flags = FLAG_UTF8
+          flags |= FLAG_LZMA_EOS if method == COMPRESSION_LZMA
+          flags
         end
 
         # Get version needed for compression method

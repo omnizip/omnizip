@@ -30,6 +30,7 @@ module Omnizip
 
         # General purpose bit flags
         FLAG_ENCRYPTED = 0x0001
+        FLAG_LZMA_EOS = 0x0002
         FLAG_DATA_DESCRIPTOR = 0x0008
         FLAG_STRONG_ENCRYPTION = 0x0040
         FLAG_UTF8 = 0x0800
