@@ -323,7 +323,9 @@ module Omnizip
         def extract_file(entry, path)
           FileUtils.mkdir_p(File.dirname(path))
 
-          data = read_data(entry)
+          data = Omnizip::Backends.archive_read_entry(
+            @file_path, entry.name
+          ) || read_data(entry)
           return unless data
 
           File.binwrite(path, data)
