@@ -112,11 +112,20 @@ module Omnizip
           if entry.directory?
             FileUtils.mkdir_p(output_path)
           elsif entry.has_stream?
-            File.open(@file_path, "rb") do |io|
-              # Seek to offset for embedded archives
-              io.seek(@offset) if @offset.positive?
-              data = extract_entry_data(io, entry)
-              File.binwrite(output_path, data)
+            tier = if @offset.zero? && @split_reader.nil?
+                     Omnizip::Backends.archive_read_entry(
+                       @file_path, entry_name, password: @password
+                     )
+                   end
+            if tier
+              File.binwrite(output_path, tier)
+            else
+              File.open(@file_path, "rb") do |io|
+                # Seek to offset for embedded archives
+                io.seek(@offset) if @offset.positive?
+                data = extract_entry_data(io, entry)
+                File.binwrite(output_path, data)
+              end
             end
 
             # Set timestamp if available

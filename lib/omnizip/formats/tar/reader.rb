@@ -57,7 +57,10 @@ module Omnizip
             FileUtils.mkdir_p(full_path)
           elsif entry.file?
             FileUtils.mkdir_p(File.dirname(full_path))
-            File.binwrite(full_path, entry.data)
+            data = Omnizip::Backends.archive_read_entry(
+              @file_path, entry.full_name
+            ) || entry.data
+            File.binwrite(full_path, data)
             File.chmod(entry.mode, full_path) if entry.mode
             File.utime(entry.mtime, entry.mtime, full_path) if entry.mtime
           elsif entry.symlink?

@@ -64,7 +64,9 @@ dereference_links: false)
           else
             FileUtils.mkdir_p(File.dirname(output_path))
 
-            decompressed_data = read_entry_data(entry)
+            decompressed_data = Omnizip::Backends.archive_read_entry(
+              @file_path, entry.filename
+            ) || read_entry_data(entry)
 
             # Write decompressed data
             File.binwrite(output_path, decompressed_data)
@@ -147,6 +149,9 @@ dereference_links: false)
 
           return "" if entry.directory?
           return entry.link_target if entry.symlink?
+
+          tier = Omnizip::Backends.archive_read_entry(@file_path, entry_name)
+          return tier unless tier.nil?
 
           read_entry_data(entry)
         end

@@ -73,7 +73,9 @@ module Omnizip
             FileUtils.mkdir_p(output_path)
           else
             FileUtils.mkdir_p(File.dirname(output_path))
-            data = read_file_data(entry)
+            data = Omnizip::Backends.archive_read_entry(
+              @file_path, entry_path
+            ) || read_file_data(entry)
             File.binwrite(output_path, data)
 
             # Set modification time if available

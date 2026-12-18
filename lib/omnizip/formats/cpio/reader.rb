@@ -155,7 +155,10 @@ module Omnizip
         # @param output_path [String] Destination path
         def extract_file(entry, output_path)
           FileUtils.mkdir_p(File.dirname(output_path))
-          File.binwrite(output_path, entry.data)
+          data = Omnizip::Backends.archive_read_entry(
+            @file_path, entry.name
+          ) || entry.data
+          File.binwrite(output_path, data)
         end
 
         # Extract symbolic link
