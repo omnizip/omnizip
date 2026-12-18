@@ -270,6 +270,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_ID: ${{ github.run_id }}
         run: |
+          # Record the newest existing run so the wait step can tell the
+          # run we are about to dispatch apart from a prior release run
+          # (e.g. the ruby-gem release that just completed).
+          before=$(gh run list --repo "${GITHUB_REPOSITORY}" \
+            --workflow release.yml --event workflow_dispatch --limit 1 \
+            --json databaseId --jq '.[0].databaseId // 0')
+          echo "RELEASE_RUN_BEFORE=$before" >> "$GITHUB_ENV"
           gh workflow run release.yml \
             --repo "${GITHUB_REPOSITORY}" \
             --ref main \
@@ -286,7 +293,7 @@ jobs:
               --workflow release.yml --event workflow_dispatch --limit 10 \
               --json databaseId,createdAt,status,headBranch \
               --jq '[.[] | select(.headBranch == "main")] | sort_by(.createdAt) | last | .databaseId')
-            if [ -n "$run_id" ] && [ "$run_id" != "null" ]; then
+            if [ -n "$run_id" ] && [ "$run_id" != "null" ] && [ "$run_id" != "${RELEASE_RUN_BEFORE:-}" ]; then
               status=$(gh run view "$run_id" --repo "${GITHUB_REPOSITORY}" --json status,conclusion \
                 --jq '.status + " " + (.conclusion // "")')
               echo "trusted release $run_id: $status"
