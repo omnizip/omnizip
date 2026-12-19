@@ -81,10 +81,15 @@ module Omnizip
         end
 
         # List all files in archive, parsing on first use — a Reader
-        # is always usable; #open remains for eager loading
+        # is always usable; #open remains for eager loading. Rides the
+        # Rust archive metadata tier first; falls back to the parsed
+        # entries when the cdylib is unavailable or fails.
         #
         # @return [Array<Models::FileEntry>] File entries
         def list_files
+          infos = tier_entry_infos
+          return infos.map { |info| file_entry_from_tier(info) } if infos
+
           ensure_open
           @entries.reject { |e| e.name.nil? || e.name.empty? }
         end
@@ -200,6 +205,32 @@ module Omnizip
         end
 
         private
+
+        # Metadata listing through the Rust archive tier (single-volume,
+        # non-embedded archives only — split/embedded archives keep the
+        # Ruby readers' own parse).
+        def tier_entry_infos
+          return nil if @offset.positive? || split_archive?
+
+          Omnizip::Backends.archive_entry_infos(
+            @file_path, password: @password
+          )
+        end
+
+        def file_entry_from_tier(info)
+          entry = Models::FileEntry.new
+          entry.name = info[:name]
+          entry.size = info[:size] || 0
+          entry.compressed_size = info[:compressed_size] || 0
+          entry.crc = info[:crc32]
+          entry.is_dir = info[:kind] == :directory
+          entry.is_empty = info[:is_empty] || false
+          entry.is_anti = info[:is_anti] || false
+          entry.has_stream = info[:has_stream] != false
+          entry.mtime = info[:mtime] ? Time.at(info[:mtime]) : nil
+          entry.attributes = info[:attributes]
+          entry
+        end
 
         # Parse the archive once, on demand
         def ensure_open
@@ -421,6 +452,7 @@ module Omnizip
             entry.folder_index = folder_idx
             entry.file_index = i
             entry.size = @stream_info.unpack_sizes[stream_idx] if @stream_info.unpack_sizes[stream_idx]
+            entry.crc = @stream_info.digests[stream_idx]
 
             # Single-stream folders own their packed bytes outright,
             # so the entry's compressed size is exact. Solid folders
@@ -532,8 +564,8 @@ module Omnizip
           if entry.crc
             crc = Omnizip::Checksums::Crc32.new
             crc.update(data)
-            unless crc.value == entry.crc
-              raise Omnizip::ChecksumError, "CRC mismatch for #{entry.name}: expected 0x#{entry.crc.to_s(16)}, got 0x#{crc.value.to_s(16)}"
+            unless crc.finalize == entry.crc
+              raise Omnizip::ChecksumError, "CRC mismatch for #{entry.name}: expected 0x#{entry.crc.to_s(16)}, got 0x#{crc.finalize.to_s(16)}"
             end
           end
 
@@ -592,8 +624,8 @@ module Omnizip
             if entry.crc
               crc = Omnizip::Checksums::Crc32.new
               crc.update(data)
-              unless crc.value == entry.crc
-                raise Omnizip::ChecksumError, "CRC mismatch for #{entry.name}: expected 0x#{entry.crc.to_s(16)}, got 0x#{crc.value.to_s(16)}"
+              unless crc.finalize == entry.crc
+                raise Omnizip::ChecksumError, "CRC mismatch for #{entry.name}: expected 0x#{entry.crc.to_s(16)}, got 0x#{crc.finalize.to_s(16)}"
               end
             end
 

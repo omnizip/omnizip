@@ -13,7 +13,27 @@ module Omnizip
       class Archive
         class LibraryMissing < StandardError; end
 
+        KIND_NAMES = {
+          0 => :regular,
+          1 => :directory,
+          2 => :symlink,
+          3 => :hard_link,
+          4 => :other,
+        }.freeze
+        private_constant :KIND_NAMES
+
+        # Whether the archive tier is enabled for the current process
+        # (OMNIZIP_NO_RUST=1 and OMNIZIP_BACKEND=ruby keep every
+        # archive operation pure Ruby).
+        def self.enabled?
+          return false if ENV["OMNIZIP_NO_RUST"] == "1"
+
+          ENV.fetch("OMNIZIP_BACKEND", "auto") != "ruby"
+        end
+
         def initialize(data, password: nil)
+          raise LibraryMissing, "Rust archive tier disabled" unless self.class.enabled?
+
           lib = Library.instance
           raise LibraryMissing, "omnizip-ffi cdylib not loaded" unless lib
 
@@ -33,6 +53,19 @@ module Omnizip
 
         def entry_size(index)
           @lib.arch_entry_size(@handle, index)
+        end
+
+        # Per-entry metadata records from the archive tier (the same
+        # fields the Ruby readers expose for listing). Raises
+        # LibraryMissing when the loaded cdylib predates the metadata
+        # accessors so callers fall back to the Ruby reader.
+        def entry_infos
+          unless @lib.supports_arch_entry_metadata?
+            raise LibraryMissing,
+                  "cdylib has no archive entry metadata accessors"
+          end
+
+          (0...entry_count).map { |index| entry_info(index) }
         end
 
         # Read one entry's uncompressed bytes.
@@ -75,6 +108,8 @@ module Omnizip
         # @param store_only [Boolean] XAR entries stored (octet-stream)
         # @return [String] archive bytes
         def self.write_xar(entries, store_only: true)
+          raise LibraryMissing, "Rust archive tier disabled" unless enabled?
+
           lib = Library.instance
           raise LibraryMissing, "omnizip-ffi cdylib not loaded" unless lib
 
@@ -104,6 +139,39 @@ module Omnizip
           end
           # finish consumes (and frees) the Rust-side handle.
           lib.xar_writer_finish(handle)
+        end
+
+        private
+
+        def entry_info(index)
+          flags = @lib.arch_entry_flags(@handle, index)
+          {
+            name: utf8(@lib.arch_entry_name(@handle, index)),
+            size: @lib.arch_entry_size(@handle, index),
+            compressed_size: @lib.arch_entry_compressed_size(@handle, index),
+            crc32: optional(@lib.arch_entry_crc32(@handle, index)),
+            mtime: optional(@lib.arch_entry_mtime(@handle, index)),
+            dos_time: optional(@lib.arch_entry_dos_time(@handle, index)),
+            dos_date: optional(@lib.arch_entry_dos_date(@handle, index)),
+            mode: optional(@lib.arch_entry_mode(@handle, index)),
+            method: optional(@lib.arch_entry_method(@handle, index)),
+            kind: KIND_NAMES.fetch(@lib.arch_entry_kind(@handle, index), :other),
+            link_target: utf8(@lib.arch_entry_link_target(@handle, index)),
+            attributes: optional(@lib.arch_entry_attributes(@handle, index)),
+            has_stream: flags.negative? ? nil : flags.anybits?(1),
+            is_empty: flags.negative? ? nil : flags.anybits?(2),
+            is_anti: flags.negative? ? nil : flags.anybits?(4),
+          }
+        end
+
+        def optional(value)
+          value.negative? ? nil : value
+        end
+
+        # The FFI layer hands back ASCII-8BIT strings; Rust strings are
+        # UTF-8 (lossily decoded), matching the Ruby readers' names.
+        def utf8(value)
+          value&.dup&.force_encoding(Encoding::UTF_8)
         end
       end
     end

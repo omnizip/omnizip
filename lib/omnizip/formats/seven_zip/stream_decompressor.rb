@@ -106,7 +106,7 @@ module Omnizip
           if expected_crc
             crc = Omnizip::Checksums::Crc32.new
             crc.update(data)
-            actual_crc = crc.value
+            actual_crc = crc.finalize
 
             unless actual_crc == expected_crc
               raise Omnizip::ChecksumError, "CRC mismatch: expected 0x#{expected_crc.to_s(16)}, " \
