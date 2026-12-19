@@ -43,8 +43,7 @@ module Omnizip
 
         # List entries in a ZIP archive
         def list(file_path)
-          reader = read(file_path)
-          reader.list_entries
+          Reader.new(file_path).list_entries
         end
       end
     end

@@ -102,25 +102,24 @@ dereference_links: false)
           LinkHandler.create_symlink(target, output_path)
         end
 
-        # List all entries in the archive
+        # List all entries in the archive. Rides the Rust archive
+        # metadata tier first; falls back to the parsed central
+        # directory when the cdylib is unavailable or fails.
         def list_entries(show_links: false)
-          entries.map do |entry|
-            info = {
-              filename: entry.filename,
-              compressed_size: entry.compressed_size,
-              uncompressed_size: entry.uncompressed_size,
-              compression_method: compression_method_name(entry.compression_method),
-              crc32: entry.crc32,
-              directory: entry.directory?,
-            }
+          infos = tier_entry_infos
+          return infos.map { |info| list_entry_from_info(info, show_links: show_links) } if infos
 
-            if show_links && entry.symlink?
-              info[:symlink] = true
-              info[:link_target] = entry.link_target
-            end
+          entries.map { |entry| list_entry_from_header(entry, show_links: show_links) }
+        end
 
-            info
-          end
+        # Detailed listing hashes for the archive handler: raw method
+        # code and DOS modification time alongside the list_entries
+        # fields. Rides the Rust archive metadata tier first.
+        def list_entry_details
+          infos = tier_entry_infos
+          return infos.map { |info| entry_details_from_info(info) } if infos
+
+          entries.map { |entry| entry_details_from_header(entry) }
         end
 
         # Decompress +compressed_data+ according to +method+. Public API
@@ -202,6 +201,85 @@ dereference_links: false)
         end
 
         private
+
+        def tier_entry_infos
+          Omnizip::Backends.archive_entry_infos(@file_path)
+        end
+
+        def list_entry_from_header(entry, show_links:)
+          info = {
+            filename: entry.filename,
+            compressed_size: entry.compressed_size,
+            uncompressed_size: entry.uncompressed_size,
+            compression_method: compression_method_name(entry.compression_method),
+            crc32: entry.crc32,
+            directory: entry.directory?,
+          }
+
+          if show_links && entry.symlink?
+            info[:symlink] = true
+            info[:link_target] = entry.link_target
+          end
+
+          info
+        end
+
+        def list_entry_from_info(info, show_links:)
+          listing = {
+            filename: info[:name],
+            compressed_size: info[:compressed_size],
+            uncompressed_size: info[:size],
+            compression_method: compression_method_name(
+              info[:method] || COMPRESSION_STORE,
+            ),
+            crc32: info[:crc32] || 0,
+            directory: tier_directory?(info),
+          }
+
+          if show_links && tier_symlink?(info)
+            listing[:symlink] = true
+            listing[:link_target] = info[:link_target]
+          end
+
+          listing
+        end
+
+        def entry_details_from_header(entry)
+          {
+            name: entry.filename,
+            size: entry.uncompressed_size,
+            compressed_size: entry.compressed_size,
+            compression_method: entry.compression_method,
+            crc: entry.crc32,
+            time: entry.time,
+            directory: entry.directory?,
+          }
+        end
+
+        def entry_details_from_info(info)
+          {
+            name: info[:name],
+            size: info[:size],
+            compressed_size: info[:compressed_size],
+            compression_method: info[:method] || COMPRESSION_STORE,
+            crc: info[:crc32] || 0,
+            time: CentralDirectoryHeader.time_from_dos(
+              info[:dos_time], info[:dos_date]
+            ),
+            directory: tier_directory?(info),
+          }
+        end
+
+        # Ruby `CentralDirectoryHeader#directory?`: trailing slash or
+        # the DOS directory attribute in the external attributes.
+        def tier_directory?(info)
+          info[:name].end_with?("/") ||
+            (info[:attributes] || 0).anybits?(ATTR_DIRECTORY)
+        end
+
+        def tier_symlink?(info)
+          (((info[:attributes] || 0) >> 16) & 0o170000) == 0o120000
+        end
 
         def stream_raw(io, chunk_size, crc, remaining)
           while remaining.positive? &&

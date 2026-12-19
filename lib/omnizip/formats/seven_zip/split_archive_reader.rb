@@ -490,8 +490,8 @@ module Omnizip
             if entry.crc
               crc = Omnizip::Checksums::Crc32.new
               crc.update(data)
-              unless crc.value == entry.crc
-                raise Omnizip::ChecksumError, "CRC mismatch for #{entry.name}: expected 0x#{entry.crc.to_s(16)}, got 0x#{crc.value.to_s(16)}"
+              unless crc.finalize == entry.crc
+                raise Omnizip::ChecksumError, "CRC mismatch for #{entry.name}: expected 0x#{entry.crc.to_s(16)}, got 0x#{crc.finalize.to_s(16)}"
               end
             end
 

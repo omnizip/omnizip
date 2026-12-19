@@ -124,6 +124,100 @@ module Omnizip
           ).call(handle, index)
         end
 
+        # ---- archive entry metadata (additive symbols) ----
+        #
+        # The probe is the capability gate: an older cdylib lacks the
+        # accessors and callers fall back to the Ruby reader.
+
+        def supports_arch_entry_metadata?
+          return @supports_arch_entry_metadata if defined?(@supports_arch_entry_metadata)
+
+          @supports_arch_entry_metadata = begin
+            @handle["ozip_arch_entry_compressed_size"]
+            true
+          rescue Fiddle::DLError
+            false
+          end
+        end
+
+        def arch_entry_compressed_size(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_compressed_size"], %i[voidp size_t],
+            Fiddle::TYPE_LONG_LONG
+          ).call(handle, index)
+        end
+
+        def arch_entry_crc32(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_crc32"], %i[voidp size_t],
+            Fiddle::TYPE_LONG_LONG
+          ).call(handle, index)
+        end
+
+        def arch_entry_mtime(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_mtime"], %i[voidp size_t],
+            Fiddle::TYPE_LONG_LONG
+          ).call(handle, index)
+        end
+
+        def arch_entry_dos_time(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_dos_time"], %i[voidp size_t],
+            Fiddle::TYPE_INT
+          ).call(handle, index)
+        end
+
+        def arch_entry_dos_date(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_dos_date"], %i[voidp size_t],
+            Fiddle::TYPE_INT
+          ).call(handle, index)
+        end
+
+        def arch_entry_mode(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_mode"], %i[voidp size_t],
+            Fiddle::TYPE_LONG_LONG
+          ).call(handle, index)
+        end
+
+        def arch_entry_method(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_method"], %i[voidp size_t],
+            Fiddle::TYPE_INT
+          ).call(handle, index)
+        end
+
+        def arch_entry_kind(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_kind"], %i[voidp size_t],
+            Fiddle::TYPE_INT
+          ).call(handle, index)
+        end
+
+        def arch_entry_link_target(handle, index)
+          ptr = Fiddle::Function.new(
+            @handle["ozip_arch_entry_link_target"], %i[voidp size_t],
+            Fiddle::TYPE_VOIDP
+          ).call(handle, index)
+          ptr.null? ? nil : ptr.to_s
+        end
+
+        def arch_entry_attributes(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_attributes"], %i[voidp size_t],
+            Fiddle::TYPE_LONG_LONG
+          ).call(handle, index)
+        end
+
+        def arch_entry_flags(handle, index)
+          Fiddle::Function.new(
+            @handle["ozip_arch_entry_flags"], %i[voidp size_t],
+            Fiddle::TYPE_INT
+          ).call(handle, index)
+        end
+
         def arch_read_entry(handle, index)
           out_len = [0].pack("Q")
           ptr = Fiddle::Function.new(

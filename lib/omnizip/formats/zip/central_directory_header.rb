@@ -59,9 +59,10 @@ module Omnizip
           @comment = comment
         end
 
-        # Check if this is a directory entry
         # DOS date/time (as stored in the central directory) to Time
-        def time
+        def self.time_from_dos(last_mod_time, last_mod_date)
+          return nil if last_mod_time.nil? || last_mod_date.nil?
+
           year = ((last_mod_date >> 9) & 0x7F) + 1980
           month = (last_mod_date >> 5) & 0x0F
           day = last_mod_date & 0x1F
@@ -71,6 +72,11 @@ module Omnizip
           Time.new(year, month, day, hour, minute, second)
         rescue ArgumentError
           nil
+        end
+
+        # Check if this is a directory entry
+        def time
+          self.class.time_from_dos(last_mod_time, last_mod_date)
         end
 
         # Omnizip::Entry contract

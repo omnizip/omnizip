@@ -49,27 +49,17 @@ module Omnizip
 
       def list(path, details: false, **_)
         # Whole-archive tier (names-only path): the Rust archive
-        # surface lists any supported format; the Ruby reader stays
-        # the fallback and the details path's source.
+        # surface lists any supported format. The details path also
+        # prefers the Rust entry metadata through the reader; the
+        # Ruby reader stays the automatic fallback.
         unless details
           tier_names = Omnizip::Backends.archive_entry_names(path)
           return tier_names if tier_names
+
+          return Formats::Zip::Reader.new(path).entries.map(&:filename)
         end
 
-        reader = Formats::Zip::Reader.new(path)
-        return reader.entries.map(&:filename) unless details
-
-        reader.entries.map do |entry|
-          {
-            name: entry.filename,
-            size: entry.uncompressed_size,
-            compressed_size: entry.compressed_size,
-            compression_method: entry.compression_method,
-            crc: entry.crc32,
-            time: entry.time,
-            directory: entry.directory?,
-          }
-        end
+        Formats::Zip::Reader.new(path).list_entry_details
       end
 
       def read_entry(path, entry_name)

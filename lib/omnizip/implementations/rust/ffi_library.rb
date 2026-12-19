@@ -74,6 +74,34 @@ module Omnizip
           rescue ::FFI::NotFoundError
             nil
           end
+          # Additive archive entry metadata accessors: absent on older
+          # cdylibs (#supports_arch_entry_metadata? answers false).
+          begin
+            mod.attach_function :ozip_arch_entry_compressed_size,
+                                %i[pointer size_t], :uint64
+            mod.attach_function :ozip_arch_entry_crc32,
+                                %i[pointer size_t], :int64
+            mod.attach_function :ozip_arch_entry_mtime,
+                                %i[pointer size_t], :int64
+            mod.attach_function :ozip_arch_entry_dos_time,
+                                %i[pointer size_t], :int
+            mod.attach_function :ozip_arch_entry_dos_date,
+                                %i[pointer size_t], :int
+            mod.attach_function :ozip_arch_entry_mode,
+                                %i[pointer size_t], :int64
+            mod.attach_function :ozip_arch_entry_method,
+                                %i[pointer size_t], :int
+            mod.attach_function :ozip_arch_entry_kind,
+                                %i[pointer size_t], :int
+            mod.attach_function :ozip_arch_entry_link_target,
+                                %i[pointer size_t], :pointer
+            mod.attach_function :ozip_arch_entry_attributes,
+                                %i[pointer size_t], :int64
+            mod.attach_function :ozip_arch_entry_flags,
+                                %i[pointer size_t], :int
+          rescue ::FFI::NotFoundError
+            nil
+          end
           begin
             mod.attach_function :ozip_rar4_writer_new, [], :pointer
             mod.attach_function :ozip_rar4_writer_add_file,
@@ -242,6 +270,58 @@ module Omnizip
 
         def arch_entry_size(handle, index)
           mod.ozip_arch_entry_size(handle, index)
+        end
+
+        # ---- archive entry metadata (additive symbols) ----
+
+        def supports_arch_entry_metadata?
+          # allowed: feature detection on an optional cdylib symbol.
+          mod.respond_to?(:ozip_arch_entry_compressed_size)
+        end
+
+        def arch_entry_compressed_size(handle, index)
+          mod.ozip_arch_entry_compressed_size(handle, index)
+        end
+
+        def arch_entry_crc32(handle, index)
+          mod.ozip_arch_entry_crc32(handle, index)
+        end
+
+        def arch_entry_mtime(handle, index)
+          mod.ozip_arch_entry_mtime(handle, index)
+        end
+
+        def arch_entry_dos_time(handle, index)
+          mod.ozip_arch_entry_dos_time(handle, index)
+        end
+
+        def arch_entry_dos_date(handle, index)
+          mod.ozip_arch_entry_dos_date(handle, index)
+        end
+
+        def arch_entry_mode(handle, index)
+          mod.ozip_arch_entry_mode(handle, index)
+        end
+
+        def arch_entry_method(handle, index)
+          mod.ozip_arch_entry_method(handle, index)
+        end
+
+        def arch_entry_kind(handle, index)
+          mod.ozip_arch_entry_kind(handle, index)
+        end
+
+        def arch_entry_link_target(handle, index)
+          ptr = mod.ozip_arch_entry_link_target(handle, index)
+          ptr.null? ? nil : ptr.read_string
+        end
+
+        def arch_entry_attributes(handle, index)
+          mod.ozip_arch_entry_attributes(handle, index)
+        end
+
+        def arch_entry_flags(handle, index)
+          mod.ozip_arch_entry_flags(handle, index)
         end
 
         def arch_read_entry(handle, index)

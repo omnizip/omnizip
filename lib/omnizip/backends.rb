@@ -242,6 +242,19 @@ module Omnizip
         nil
       end
 
+      # Per-entry metadata listing (name, sizes, checksum, times,
+      # mode, kind, method, attributes). nil when the cdylib is
+      # unavailable, predates the metadata accessors, or the archive
+      # fails to open — the Ruby readers then list from their own
+      # parse.
+      def archive_entry_infos(path, password: nil)
+        Omnizip::Implementations::Rust::Archive.open(File.binread(path), password: password) do |a|
+          return a.entry_infos
+        end
+      rescue Omnizip::Implementations::Rust::Archive::LibraryMissing, Omnizip::Implementations::Rust::Error, StandardError
+        nil
+      end
+
       # Whole-archive extraction tier: extracts every entry under
       # output_dir through the Rust security boundary; nil when the
       # cdylib is unavailable or the extraction fails so callers fall

@@ -49,7 +49,7 @@ module Omnizip
         return tier unless tier.nil?
 
         with_reader(path, options) do |reader|
-          entry = reader.list_files.find { |e| e.name == entry_name }
+          entry = reader.entries.find { |e| e.name == entry_name }
           raise Errno::ENOENT, "Entry not found: #{entry_name}" unless entry
 
           reader.extract_entry_data(File.open(path, "rb"), entry)
