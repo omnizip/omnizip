@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
 module Excavate
-  VERSION = "1.1.10"
+  VERSION = begin
+    Object.autoload(:Omnizip, "omnizip/version") unless defined?(Omnizip)
+    Omnizip::VERSION
+  end
 end
