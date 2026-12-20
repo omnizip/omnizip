@@ -77,10 +77,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cabriolet"
+version = "0.21.135"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ddc87c59c62e2f4938010e8e97e861aaeb6a9ce5f5833d4e0f68f71caa401d4"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "cabriolet_native"
 version = "0.1.0"
 dependencies = [
- "cabriolet",
+ "cabriolet 0.21.135",
  "magnus",
 ]
 
@@ -176,11 +185,11 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "excavate-rs"
-version = "0.1.1"
+version = "0.21.135"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e990d5860fa8ff368ac7a18a6bc723bac23e21b9486c60dd05e892514643cb5c"
+checksum = "c44dff1420c25dcad1c927769ff8abfd5f431b1c4cc58f1169846f7839eb5854"
 dependencies = [
- "cabriolet",
+ "cabriolet 0.21.135",
  "flate2",
  "omnizip-archive-core",
  "omnizip-cpio",
@@ -448,7 +457,7 @@ version = "0.21.135"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4472d3a6839ec8f684a284831d8e802dea6e53a4fd99c27151cd06fdd9183698"
 dependencies = [
- "cabriolet",
+ "cabriolet 0.1.6",
  "omnizip-archive-core",
 ]
 
