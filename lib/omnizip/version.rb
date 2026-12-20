@@ -1,5 +1,5 @@
 # frozen_string_literal: true
 
 module Omnizip
-  VERSION = "0.4.31"
+  VERSION = "0.4.32"
 end
