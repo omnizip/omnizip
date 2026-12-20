@@ -1,13 +1,22 @@
-# Build per-platform gems that vendor the prebuilt omnizip-ffi cdylib
-# (parsanol distribution model): `gem install omnizip` gets Rust
-# acceleration with zero compilation on every platform we ship.
+# Build per-platform gems that carry BOTH the precompiled magnus
+# extensions (cabriolet_native + excavate_native, cross-built by
+# oxidize-rb/actions/cross-gem) and the vendored omnizip-ffi cdylib,
+# so `gem install omnizip` gives Rust acceleration with zero
+# compilation on every platform we ship.
 #
-#   1. download the cdylib artifacts from the matching omnizip-rs
+#   1. cross-build the native extensions for every supported platform
+#      (fetch-ci-data matrix, Ruby ABIs 3.2/3.3/3.4/4.0; x64-mingw32
+#      stays a pure-Ruby stub — its newest Ruby is outside the ABI set),
+#   2. download the cdylib artifacts from the matching omnizip-rs
 #      release (built by release-binary.yml),
-#   2. rake platform_gems:build DIR=artifacts,
-#   3. smoke-test the gems on matching runners (installed-gem gate:
-#      tier active + pure-Ruby path with OMNIZIP_NO_RUST=1),
-#   4. optionally push (push=true) with the same rubygems credential
+#   3. assemble each platform gem: cross-gem compiled libs + vendored
+#      cdylib (rake platform_gems:build DIR=artifacts CROSS=cross;
+#      platforms without a cross-gem fall back to pure Ruby with
+#      extensions cleared),
+#   4. smoke-test the gems on matching runners (installed-gem gate:
+#      tier active, both magnus engines available on CRuby + pure-Ruby
+#      path with OMNIZIP_NO_RUST=1),
+#   5. optionally push (push=true) with the same rubygems credential
 #      the ruby-platform release uses.
 #
 # The plain `ruby` platform gem keeps shipping through the existing
@@ -41,8 +50,70 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  ci-data:
+    runs-on: ubuntu-22.04
+    outputs:
+      result: ${{ steps.fetch.outputs.result }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      # The cross-gem build runs plain `cargo rustc`, which re-resolves
+      # and rewrites the lock whenever an ext manifest's floor outpaces
+      # the committed lock. Fail early instead of silently floating the
+      # shipped engines.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Assert the ext lock is consistent with the manifests
+        run: cargo metadata --locked --format-version 1 > /dev/null
+
+      - id: fetch
+        uses: oxidize-rb/actions/fetch-ci-data@v1
+        with:
+          supported-ruby-platforms: |
+            exclude: [x64-mingw32]
+          stable-ruby-versions: |
+            only: [3.2, 3.3, 3.4, 4.0]
+
+  native:
+    name: Cross-build native extensions (${{ matrix.ruby-platform }})
+    needs: ci-data
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        ruby-platform: ${{ fromJSON(needs.ci-data.outputs.result).supported-ruby-platforms }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+
+      # Pinned to the exact release: the floating major tag moves its
+      # rake-compiler-dock image, and one runner/toolchain drift re-breaks
+      # every windows leg at once. Bump deliberately, not passively.
+      - uses: oxidize-rb/actions/cross-gem@v1.5.0
+        id: cross-gem
+        env:
+          # The musl dock links a static crt by default, which the Ruby
+          # toolchains for the musl platforms are not built against.
+          RUSTFLAGS: ${{ contains(matrix.ruby-platform, 'musl') && '-C target-feature=-crt-static' || '' }}
+        with:
+          platform: ${{ matrix.ruby-platform }}
+          ruby-versions: "3.2,3.3,3.4,4.0"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cross-gem-${{ matrix.ruby-platform }}
+          path: ${{ steps.cross-gem.outputs.gem-path }}
+          if-no-files-found: error
+
   build:
-    name: Build platform gems
+    name: Assemble platform gems
+    needs: native
     runs-on: ubuntu-latest
     outputs:
       rust_tag: ${{ inputs.rust_tag }}
@@ -81,8 +152,15 @@ jobs:
             -p 'libomnizip_ffi-*.tar.gz'
           ls -l artifacts/
 
+      - name: Download cross-built native platform gems
+        uses: actions/download-artifact@v4
+        with:
+          pattern: cross-gem-*
+          path: cross
+          merge-multiple: true
+
       - name: Build the gems
-        run: bundle exec rake platform_gems:build DIR=artifacts
+        run: bundle exec rake platform_gems:build DIR=artifacts CROSS=cross
 
       - uses: actions/upload-artifact@v4
         with:

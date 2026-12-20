@@ -64,6 +64,15 @@ CLAUDE.md
 /build/
 /lib/tasks/build/
 
+# Native extension build artifacts (rb-sys / rake-compiler)
+/target/
+/lib/cabriolet/*.bundle
+/lib/cabriolet/*.so
+/lib/cabriolet/*.dll
+/lib/excavate/*.bundle
+/lib/excavate/*.so
+/lib/excavate/*.dll
+
 # Task boards and bug reports are LOCAL working state only — never
 # committed or published. Real open work lives in GitHub issues.
 TODO*

@@ -2,7 +2,6 @@
 
 require "spec_helper"
 require "ripper"
-require "set"
 
 # Static analysis for the track-07 `# allowed:` convention.
 #

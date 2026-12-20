@@ -9,6 +9,10 @@ gemspec
 gem "csv"
 gem "rake"
 gem "rspec"
+gem "rspec-its"
+# Build the native extensions (cabriolet_native, excavate_native)
+gem "rake-compiler"
+gem "rb_sys"
 # Pinned: CI resolves dependencies fresh (no lockfile), and rubocop
 # 1.91 changed Metrics/BlockLength scoping + plugin loading, which
 # resurrected ~190 dormant spec offenses and crashes on the inherited

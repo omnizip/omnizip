@@ -1,0 +1,3 @@
+[workspace]
+members = ["ext/cabriolet_native", "ext/excavate_native"]
+resolver = "2"
