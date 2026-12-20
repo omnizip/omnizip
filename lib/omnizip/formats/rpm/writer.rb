@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require "set"
 require "zlib"
 require "stringio"
 require "digest"

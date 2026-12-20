@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "set"
-
 module Omnizip
   module Formats
     module Msi

@@ -3,17 +3,22 @@
 # Installed-gem smoke gate for platform gems (runs after
 # `gem install pkg/omnizip-*-<platform>.gem` on a matching runner).
 #
-# Asserts the four distribution invariants:
+# Asserts the distribution invariants:
 #   1. the vendored cdylib loads with ZERO compilation (no cargo, no
 #      sibling checkout, no ENV pointing anywhere);
 #   2. the codec tier round-trips;
 #   3. the archive tier (ArchHandle) lists and reads entries;
-#   4. the same installed gem still works pure-Ruby with the tier
+#   4. Cabriolet and Excavate are exposed (Omnizip::* aliases and the
+#      top-level modules) and their basic round trips work;
+#   5. on CRuby the magnus extensions are precompiled and available;
+#   6. the same installed gem still works pure-Ruby with the tier
 #      force-disabled (OMNIZIP_NO_RUST=1) — JRuby-grade safety.
 abort "FAIL: omnizip did not load" unless require "omnizip"
 
-require "tempfile"
+require "fileutils"
 require "rbconfig"
+require "tempfile"
+require "tmpdir"
 
 lib = Omnizip::Implementations::Rust::Library
 instance = lib.instance
@@ -44,6 +49,68 @@ abort "FAIL: archive tier names: #{names.inspect}" unless names == ["smoke.txt"]
 entry = Omnizip::Backends.archive_read_entry(zip_path, "smoke.txt")
 abort "FAIL: archive tier read_entry" unless entry == data
 File.delete(zip_path)
+
+# Bundled Cabriolet / Excavate namespaces.
+abort "FAIL: Omnizip::Cabriolet alias" unless Omnizip::Cabriolet.equal?(::Cabriolet)
+abort "FAIL: Omnizip::Excavate alias" unless Omnizip::Excavate.equal?(::Excavate)
+puts "cabriolet #{Cabriolet::VERSION}, excavate #{Excavate::VERSION}"
+
+if RUBY_ENGINE == "ruby"
+  abort "FAIL: Cabriolet::Native unavailable — extension not precompiled" unless Cabriolet::Native.available?
+  abort "FAIL: Excavate::Native unavailable — extension not precompiled" unless Excavate::Native.available?
+  puts "native engines available: cabriolet, excavate"
+end
+
+# Cabriolet CAB write -> read round trip.
+Dir.mktmpdir do |dir|
+  entries = %w[a.txt sub/b.txt]
+  entries.each do |rel|
+    path = File.join(dir, rel)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.binwrite(path, "cabriolet smoke: #{rel}\n" * 4)
+  end
+  cab_path = File.join(dir, "smoke.cab")
+  compressor = Cabriolet::CAB::Compressor.new
+  entries.each { |rel| compressor.add_file(File.join(dir, rel), rel) }
+  compressor.generate(cab_path)
+
+  decompressor = Cabriolet::CAB::Decompressor.new
+  cabinet = decompressor.open(cab_path)
+  abort "FAIL: cabinet files: #{cabinet.files.length}" unless cabinet.files.length == entries.length
+  out_dir = File.join(dir, "out")
+  decompressor.extract_all(cabinet, out_dir)
+  entries.each do |rel|
+    expected = File.binread(File.join(dir, rel))
+    actual = File.binread(File.join(out_dir, rel))
+    abort "FAIL: cabriolet content mismatch for #{rel}" unless actual == expected
+  end
+end
+
+# Excavate zip extraction round trip.
+Dir.mktmpdir do |dir|
+  entries = %w[a.txt sub/b.txt]
+  entries.each do |rel|
+    path = File.join(dir, rel)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.binwrite(path, "excavate smoke: #{rel}\n" * 4)
+  end
+  zip_path = File.join(dir, "smoke.zip")
+  require "omnizip"
+  Omnizip::Zip::File.create(zip_path) do |zip|
+    entries.each { |rel| zip.add(rel, File.join(dir, rel)) }
+    zip.commit
+  end
+
+  Dir.mktmpdir do |out|
+    Excavate::Archive.new(zip_path).extract(out)
+    entries.each do |rel|
+      expected = File.binread(File.join(dir, rel))
+      actual = File.binread(File.join(out, rel))
+      abort "FAIL: excavate content mismatch for #{rel}" unless actual == expected
+    end
+  end
+end
+puts "cabriolet + excavate round trips OK"
 
 pure = system(
   { "OMNIZIP_NO_RUST" => "1" },

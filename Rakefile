@@ -9,6 +9,34 @@ require "rubocop/rake_task"
 
 RuboCop::RakeTask.new
 
+# The native Rust extensions (cabriolet_native, excavate_native):
+# rake-compiler drives the compile, and the cross-gem dock derives the
+# native:<platform> tasks from RUBY_TARGET.
+require "rb_sys/extensiontask"
+
+gemspec = Gem::Specification.load("omnizip.gemspec")
+
+RbSys::ExtensionTask.new("cabriolet_native", gemspec) do |ext|
+  ext.lib_dir = "lib/cabriolet"
+end
+
+RbSys::ExtensionTask.new("excavate_native", gemspec) do |ext|
+  ext.lib_dir = "lib/excavate"
+end
+
+# rb_sys registers one shared "rb_sys:env:default" task per ExtensionTask
+# that sets RB_SYS_CARGO_MANIFEST_DIR with ||=; with two extensions the
+# first one wins and the second compiles the wrong crate. Let each
+# extconf's generated Makefile keep its own manifest default instead.
+Rake::Task["rb_sys:env:default"].clear_actions
+task "rb_sys:env:default" do
+  ENV["RB_SYS_CARGO_TARGET_DIR"] ||= File.expand_path("target")
+  ENV["RB_SYS_CARGO_PROFILE"] ||= "release"
+end
+
+desc "Build the source gem for the RUBY platform"
+task "gem:native:any" => %w[build]
+
 # Load custom rake tasks
 Dir["lib/tasks/*.rake"].each { |task| load task }
 

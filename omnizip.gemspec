@@ -12,7 +12,9 @@ Gem::Specification.new do |spec|
   spec.description = <<~DESC
     Omnizip is an extractor/compressor library that implements a comprehensive set
     of data compression algorithms and archive formats, in pure Ruby.
-    Supports LZMA, ZIP, 7z, RAR, XZ, CPIO, ISO 9660, PAR and more.
+    Supports LZMA, ZIP, 7z, RAR, XZ, CPIO, ISO 9660, PAR and more, plus
+    Cabriolet (Microsoft Cabinet, CHM, HLP, LIT, KWAJ, SZDD, InstallShield)
+    and Excavate (recursive nested-archive extraction).
   DESC
   spec.homepage = "https://github.com/omnizip/omnizip"
   spec.license = "LGPL-2.1-or-later"
@@ -23,6 +25,15 @@ Gem::Specification.new do |spec|
   spec.metadata["changelog_uri"] = "#{spec.homepage}/blob/main/CHANGELOG.md"
   spec.metadata["rubygems_mfa_required"] = "true"
 
+  # The Rust extensions (rb-sys/magnus) define Cabriolet::Native and
+  # Excavate::Native. Both extconf scripts degrade to a no-op Makefile
+  # when a Rust toolchain is unavailable or a pure-Ruby backend is
+  # requested, so the source gem installs on any platform/engine.
+  spec.extensions = [
+    "ext/cabriolet_native/extconf.rb",
+    "ext/excavate_native/extconf.rb",
+  ]
+
   # Specify which files should be added to the gem
   gemspec = File.basename(__FILE__)
   spec.files = IO.popen(
@@ -30,8 +41,10 @@ Gem::Specification.new do |spec|
   ) do |ls|
     ls.readlines("\x0", chomp: true).reject do |f|
       (f == gemspec) ||
-        f.start_with?(*%w[bin/ test/ spec/ features/ .git .travis
-                          .circleci appveyor])
+        f.start_with?(*%w[bin/ test/ spec/ features/ script/ .git .travis
+                          .circleci appveyor target/ vendor/]) ||
+        f.include?("/target/") ||
+        f.match?(/\.(dll|so|dylib|lib|bundle)\Z/)
     end
   end
   spec.bindir = "exe"
@@ -40,17 +53,21 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "base64", "~> 0.3.0"
   spec.add_dependency "bindata", "~> 3.0.1"
-  spec.add_dependency "cabriolet", "~> 0.3.1"
   # The ffi binding of the cdylib (JRuby/TruffleRuby ship no Fiddle;
   # leptris-ruby precedent for the hard dep — those engines bundle
   # ffi, and MRI uses it only when fiddle is absent or
   # OMNIZIP_BINDING=ffi).
   spec.add_dependency "ffi", "~> 1.17.4"
+  spec.add_dependency "fractor", "~> 0.1.11"
   # The 0.8 line is required, not a preference: before 0.8 the :symbol
   # attribute type is unregistered and `default:` lambdas are evaluated
   # against the class, so ConversionOptions and ParallelOptions both fail
   # to build. Floored at the latest patch of the line.
   spec.add_dependency "lutaml", "~> 0.12.0"
   spec.add_dependency "marcel", "~> 2.1.0"
+  # Build/runtime dependency of the native extensions (extconf requires
+  # rb_sys/mkmf at source-gem install time).
+  spec.add_dependency "rb_sys", "~> 0.9.130"
   spec.add_dependency "rexml", "~> 3.4.5"
+  spec.add_dependency "thor", "~> 1.5.0"
 end

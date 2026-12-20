@@ -56,6 +56,12 @@ Lint/ConstantDefinitionInBlock:
     - 'spec/omnizip/formats/xz/xz_reference_spec.rb'
     - 'spec/omnizip/seven_zip_tool_compatibility_spec.rb'
     - 'spec/omnizip/xz_tool_compatibility_spec.rb'
+    - "spec/cabriolet/base_compressor_spec.rb"
+    - "spec/cabriolet/cli/command_dispatcher_spec.rb"
+    - "spec/cabriolet/cli/command_registry_spec.rb"
+    - "spec/cabriolet/plugin_manager_spec.rb"
+    - "spec/cabriolet/plugin_spec.rb"
+    - "spec/cabriolet/plugin_validator_spec.rb"
 
 # Offense count: 36
 # Configuration parameters: IgnoreLiteralBranches, IgnoreConstantBranches, IgnoreDuplicateElseBranch.
@@ -102,6 +108,7 @@ Lint/MissingSuper:
   Exclude:
     - 'lib/omnizip/formats/rar/compression/ppmd/decoder.rb'
     - 'lib/omnizip/formats/rar/compression/ppmd/encoder.rb'
+    - "spec/cabriolet/plugin_validator_spec.rb"
 
 # Offense count: 2
 Lint/ShadowedException:
@@ -147,6 +154,7 @@ Metrics/BlockLength:
       - Exclude
   Exclude:
     - "lib/tasks/platform_gems.rake"
+    - "lib/cabriolet/cli.rb"
 
 # Offense count: 5
 # Configuration parameters: CountBlocks, CountModifierForms.
@@ -203,6 +211,15 @@ Naming/VariableNumber:
     - 'spec/omnizip/parity/par2_compatibility_spec.rb'
     - 'spec/omnizip/parity/reed_solomon_encoder_spec.rb'
     - 'spec/omnizip/parity/reed_solomon_matrix_spec.rb'
+    - "spec/cabriolet/cab/libmspack_parity_spec.rb"
+    - "spec/cabriolet/chm/decompressor_spec.rb"
+    - "spec/cabriolet/chm/parser_spec.rb"
+    - "spec/cabriolet/cli/chm_command_spec.rb"
+    - "spec/cabriolet/cli/kwaj_command_spec.rb"
+    - "spec/cabriolet/kwaj/parser_spec.rb"
+    - "spec/cabriolet/support/fixtures/cab_fixtures.rb"
+    - "spec/cabriolet/support/fixtures/chm_fixtures.rb"
+    - "spec/cabriolet/support/fixtures/kwaj_fixtures.rb"
 
 # Offense count: 9
 # Configuration parameters: MinSize.
@@ -216,6 +233,9 @@ Performance/CollectionLiteralInLoop:
     - 'lib/omnizip/parity/models/file_description_packet.rb'
     - 'lib/omnizip/parity/par2_repairer.rb'
     - 'spec/omnizip/filters/bcj_arch_spec.rb'
+    - "lib/cabriolet/plugin_manager.rb"
+    - "spec/cabriolet/hlp/decompressor_spec.rb"
+    - "spec/cabriolet/huffman/decoder_spec.rb"
 
 # Offense count: 1
 Performance/MapMethodChain:
@@ -282,6 +302,8 @@ Style/OneClassPerFile:
   Exclude:
     - 'lib/omnizip.rb'
     - 'lib/omnizip/algorithms/lzma2.rb'
+    - "lib/excavate.rb"
+    - "spec/cabriolet/extraction/extractor_spec.rb"
 
 # Offense count: 3
 # Configuration parameters: AllowedMethods.
@@ -291,6 +313,7 @@ Style/OptionalBooleanParameter:
     - 'lib/omnizip/algorithms/zstandard/literals_encoder.rb'
     - 'lib/omnizip/formats/rar/archive_verifier.rb'
     - 'lib/omnizip/formats/seven_zip/writer.rb'
+    - "lib/cabriolet/cab/parser.rb"
 
 # Offense count: 1
 # This cop supports unsafe autocorrection (--autocorrect-all).
@@ -298,3 +321,11 @@ Style/OptionalBooleanParameter:
 Style/StringConcatenation:
   Exclude:
     - 'lib/omnizip/formats/iso/writer.rb'
+
+Lint/EmptyClass:
+  Exclude:
+    - "spec/cabriolet/cli/command_registry_spec.rb"
+
+Metrics/CollectionLiteralLength:
+  Exclude:
+    - "lib/cabriolet/decompressors/lzx.rb"

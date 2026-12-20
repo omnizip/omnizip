@@ -17,6 +17,10 @@
 #
 
 require "omnizip"
+require "rspec/its"
+
+require_relative "support/fresh_work_dir"
+require_relative "support/silence_stream"
 
 module SpecHelpers
   module_function
@@ -86,4 +90,31 @@ RSpec.configure do |config|
 
   # Include helpers in all specs
   config.include SpecHelpers
+
+  # Cabriolet specs live under spec/cabriolet; ensure command handlers
+  # are always registered before each test (command_registry_spec
+  # clears the registry in after hooks).
+  config.before do
+    require "cabriolet/cli" unless defined?(Cabriolet::CLI)
+
+    Cabriolet::Commands::CommandRegistry.register_format(:cab, Cabriolet::CAB::CommandHandler)
+    Cabriolet::Commands::CommandRegistry.register_format(:chm, Cabriolet::CHM::CommandHandler)
+    Cabriolet::Commands::CommandRegistry.register_format(:szdd, Cabriolet::SZDD::CommandHandler)
+    Cabriolet::Commands::CommandRegistry.register_format(:kwaj, Cabriolet::KWAJ::CommandHandler)
+    Cabriolet::Commands::CommandRegistry.register_format(:hlp, Cabriolet::HLP::CommandHandler)
+    Cabriolet::Commands::CommandRegistry.register_format(:lit, Cabriolet::LIT::CommandHandler)
+    Cabriolet::Commands::CommandRegistry.register_format(:oab, Cabriolet::OAB::CommandHandler)
+    Cabriolet::Commands::CommandRegistry.register_format(
+      :installshield,
+      Cabriolet::InstallShield::CommandHandler,
+    )
+    # CLI specs invoking a command without --verbose leave the global
+    # set to nil; reset so the default-value example is order-independent.
+    Cabriolet.verbose = false
+  end
+end
+
+# Cabriolet spec helper: fixture paths resolve under spec/cabriolet.
+def fixture_path(*path)
+  File.join(__dir__, "cabriolet", "fixtures", *path)
 end

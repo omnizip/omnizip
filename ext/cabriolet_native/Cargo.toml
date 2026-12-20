@@ -1,0 +1,14 @@
+[package]
+name = "cabriolet_native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+description = "Rust extension for the cabriolet gem: the CAB reader as Cabriolet::Native"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+magnus = { version = "0.9", features = ["bytes"] }
+cabriolet = "0.1.6"
