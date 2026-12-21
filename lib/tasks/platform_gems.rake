@@ -2,7 +2,7 @@
 
 # Build per-platform gems that vendor a prebuilt omnizip-ffi cdylib
 # and, where available, the cross-compiled magnus extensions
-# (cabriolet_native, excavate_native), so `gem install omnizip` gives
+# (microsoft_native, nested_native), so `gem install omnizip` gives
 # Rust acceleration with zero compilation on every platform we ship.
 #
 #   # after downloading the release-binary artifacts:
@@ -17,7 +17,7 @@
 # a binary (pure-Ruby core; OMNIZIP_NO_RUST=1 disables the tier).
 #
 # Cross-gem coverage: every platform present in CROSS gets the
-# precompiled cabriolet_native + excavate_native binaries; a platform
+# precompiled microsoft_native + nested_native binaries; a platform
 # without a cross-built gem (e.g. x64-mingw32, whose newest Ruby is
 # outside the cross-gem ABI set, or an ABI rake-compiler-dock does not
 # support) falls back to the pure-Ruby readers with the vendored cdylib
@@ -149,7 +149,7 @@ namespace :platform_gems do
   # Stage the gem files plus the vendored cdylib, flip the gemspec
   # platform, and build. When a cross-built platform gem is supplied,
   # its extracted tree is the staging base (it already carries the
-  # precompiled cabriolet_native/excavate_native binaries); otherwise
+  # precompiled microsoft_native/nested_native binaries); otherwise
   # the tracked source files are used and ext/ is dropped so the
   # install never attempts a compile. `base_files` is the pristine
   # gemspec file list (frozen); we ASSIGN a fresh list every call

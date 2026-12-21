@@ -50,14 +50,14 @@ module Omnizip
           # Read 12 bytes
           header = input.read(HEADER_SIZE)
           if header.nil? || header.bytesize < HEADER_SIZE
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Unexpected end of file: incomplete stream header"
           end
 
           # Verify magic bytes (first 6 bytes)
           magic = header[0..5].bytes
           unless magic == HEADER_MAGIC
-            raise FormatError, "Invalid XZ magic bytes: got #{magic.map do |b|
+            raise Omnizip::FormatError, "Invalid XZ magic bytes: got #{magic.map do |b|
               b.to_s(16).upcase
             end.join(' ')}"
           end
@@ -67,7 +67,7 @@ module Omnizip
 
           # Byte 6: reserved (must be 0)
           if flags.getbyte(0) != 0
-            raise FormatError, "Invalid stream flags: reserved byte is non-zero"
+            raise Omnizip::FormatError, "Invalid stream flags: reserved byte is non-zero"
           end
 
           # Byte 7: check type (low 4 bits) + reserved (high 4 bits)
@@ -76,13 +76,13 @@ module Omnizip
           reserved = (check_flags >> 4) & 0x0F
 
           if reserved != 0
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid stream flags: reserved bits are non-zero"
           end
 
           # Validate check type (only 0, 1, 4, 10 are valid)
           unless [0, 1, 4, 10].include?(check_type)
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Unsupported check type: #{check_type} (not supported)"
           end
 
@@ -94,7 +94,7 @@ module Omnizip
           actual_crc = Zlib.crc32(crc_data)
 
           if actual_crc != stored_crc
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Stream header CRC mismatch: expected #{stored_crc}, got #{actual_crc}"
           end
 

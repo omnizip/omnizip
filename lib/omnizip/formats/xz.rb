@@ -101,7 +101,7 @@ module Omnizip
               decode_xz_stream(data)
             end
           else
-            raise FormatError, "Unknown LZMA format: cannot detect valid format"
+            raise Omnizip::FormatError, "Unknown LZMA format: cannot detect valid format"
           end
         end
 
@@ -142,7 +142,7 @@ module Omnizip
           decoder = Omnizip::Algorithms::LZMA::LzipDecoder.new(input)
           decoder.decode_stream
         rescue StandardError => e
-          raise FormatError, "Failed to decode LZIP format: #{e.message}"
+          raise Omnizip::FormatError, "Failed to decode LZIP format: #{e.message}"
         end
 
         # Decode LZMA_Alone format (.lzma files)
@@ -153,7 +153,7 @@ module Omnizip
           decoder = Omnizip::Algorithms::LZMA::LzmaAloneDecoder.new(input)
           decoder.decode_stream
         rescue StandardError => e
-          raise FormatError, "Failed to decode LZMA_Alone format: #{e.message}"
+          raise Omnizip::FormatError, "Failed to decode LZMA_Alone format: #{e.message}"
         end
 
         # Decode XZ format stream
@@ -164,7 +164,7 @@ module Omnizip
           reader = Reader.new(input_io)
           reader.read
         rescue StandardError => e
-          raise FormatError, "Failed to decode XZ format: #{e.message}"
+          raise Omnizip::FormatError, "Failed to decode XZ format: #{e.message}"
         end
 
         # Alias for compatibility

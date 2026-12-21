@@ -253,10 +253,10 @@ module Omnizip
         # @param output_dir [String] Output directory
         # @return [Array<String>] Extracted file paths
         def extract_from_cabinets(cabinets, output_dir, key_aliases: false)
-          require "cabriolet"
+          require "omnizip/formats"
 
           extracted_files = []
-          decompressor = Cabriolet::CAB::Decompressor.new
+          decompressor = Omnizip::Formats::CAB::Decompressor.new
 
           # Build file key to entry mapping
           file_key_map = {}

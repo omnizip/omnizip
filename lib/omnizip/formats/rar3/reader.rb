@@ -41,7 +41,7 @@ module Omnizip
         def read_archive(io)
           data = io.read
           unless verify_magic_bytes(StringIO.new(data))
-            raise FormatError, "Invalid RAR v3 signature"
+            raise Omnizip::FormatError, "Invalid RAR v3 signature"
           end
 
           Dir.mktmpdir("omnizip_rar3_read") do |tmp|

@@ -66,12 +66,12 @@ CLAUDE.md
 
 # Native extension build artifacts (rb-sys / rake-compiler)
 /target/
-/lib/cabriolet/*.bundle
-/lib/cabriolet/*.so
-/lib/cabriolet/*.dll
-/lib/excavate/*.bundle
-/lib/excavate/*.so
-/lib/excavate/*.dll
+/lib/omnizip/formats/*.bundle
+/lib/omnizip/formats/*.so
+/lib/omnizip/formats/*.dll
+/lib/omnizip/extraction/*.bundle
+/lib/omnizip/extraction/*.so
+/lib/omnizip/extraction/*.dll
 
 # Task boards and bug reports are LOCAL working state only — never
 # committed or published. Real open work lives in GitHub issues.

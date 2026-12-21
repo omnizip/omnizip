@@ -62,7 +62,7 @@ module Omnizip
           # Read block header size byte
           size_byte = input.getbyte
           if size_byte.nil?
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Unexpected end of stream in block header"
           end
 
@@ -73,7 +73,7 @@ module Omnizip
           header_size = ((size_byte + 1) * 4)
 
           if header_size < 8 || header_size > 1024
-            raise FormatError, "Invalid block header size: #{header_size}"
+            raise Omnizip::FormatError, "Invalid block header size: #{header_size}"
           end
 
           # Read remaining header (minus size byte)
@@ -81,7 +81,7 @@ module Omnizip
           header_data = input.read(remaining_size)
 
           if header_data.nil? || header_data.bytesize < remaining_size
-            raise FormatError, "Unexpected end of stream in block header data"
+            raise Omnizip::FormatError, "Unexpected end of stream in block header data"
           end
 
           # Reconstruct full header for CRC verification
@@ -96,7 +96,7 @@ module Omnizip
           actual_crc = Zlib.crc32(crc_data)
 
           if actual_crc != stored_crc
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Block header CRC mismatch: expected #{stored_crc}, got #{actual_crc}"
           end
 
@@ -106,7 +106,7 @@ module Omnizip
           # Parse block flags (1 byte)
           block_flags = parse_buffer.getbyte
           if block_flags.nil?
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Unexpected end of block header flags"
           end
 
@@ -140,26 +140,26 @@ module Omnizip
             # Valid XZ filters: 0x03 (Delta), 0x04-0x0B (BCJ filters), 0x21 (LZMA2)
             # Reference: xz-file-format-1.2.1.txt Section 5.4.1
             if filter_id < 0x03 || (filter_id > 0x0B && filter_id < 0x21)
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Unsupported or invalid filter ID: 0x#{filter_id.to_s(16).upcase}"
             end
 
             # Reserved custom filter range (>= 0x4000000000000000) is invalid
             if filter_id >= 0x4000_0000_0000_0000
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Invalid reserved custom filter ID: 0x#{filter_id.to_s(16).upcase}"
             end
 
             props_size = parse_buffer.getbyte
             if props_size.nil?
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Unexpected end of stream in filter props size"
             end
 
             properties = if props_size.positive?
                            props_data = parse_buffer.read(props_size)
                            if props_data.nil? || props_data.bytesize < props_size
-                             raise FormatError,
+                             raise Omnizip::FormatError,
                                    "Unexpected end of stream in filter properties"
                            end
 

@@ -76,7 +76,7 @@ module Omnizip
           # If more than 1 byte was used, the value must be large enough to require it
           # For example, value 13 can be encoded as 0x0D (1 byte) but NOT as 0x8D 0x00 (2 bytes)
           if byte_count > 1 && result < (1 << (7 * (byte_count - 1)))
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "VLI not minimally encoded: value #{result} uses #{byte_count} bytes, " \
                   "but minimum is #{size(result)} bytes"
           end

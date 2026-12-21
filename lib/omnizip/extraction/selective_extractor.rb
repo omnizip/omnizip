@@ -132,7 +132,7 @@ module Omnizip
         elsif @archive.respond_to?(:each)
           @archive.to_a
         else
-          raise Error, "Archive does not support listing entries"
+          raise Omnizip::Error, "Archive does not support listing entries"
         end
       end
 
@@ -167,7 +167,7 @@ module Omnizip
         elsif @archive.respond_to?(:read)
           @archive.read(entry_filename(entry))
         else
-          raise Error, "Cannot read entry content"
+          raise Omnizip::Error, "Cannot read entry content"
         end
       end
 

@@ -94,7 +94,7 @@ module Omnizip
           crc32_actual = Zlib.crc32(full_header)
 
           unless crc32_expected == crc32_actual
-            raise Error, "XZ block header CRC32 mismatch"
+            raise Omnizip::Error, "XZ block header CRC32 mismatch"
           end
 
           # Parse header data

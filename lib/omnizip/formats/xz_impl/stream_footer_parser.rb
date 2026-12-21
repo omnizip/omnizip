@@ -52,14 +52,14 @@ module Omnizip
           # Read 12 bytes
           footer = input.read(FOOTER_SIZE)
           if footer.nil? || footer.bytesize < FOOTER_SIZE
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Unexpected end of file: incomplete stream footer"
           end
 
           # Verify magic bytes (last 2 bytes)
           magic = footer[-2..].bytes
           unless magic == FOOTER_MAGIC
-            raise FormatError, "Invalid XZ footer magic: got #{magic.map do |b|
+            raise Omnizip::FormatError, "Invalid XZ footer magic: got #{magic.map do |b|
               b.to_s(16).upcase
             end.join(' ')}"
           end
@@ -75,7 +75,7 @@ module Omnizip
 
           # Byte 8: reserved (must be 0)
           if flags.getbyte(0) != 0
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid stream footer: reserved byte is non-zero"
           end
 
@@ -85,13 +85,13 @@ module Omnizip
           reserved = (check_flags >> 4) & 0x0F
 
           if reserved != 0
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid stream footer: reserved bits are non-zero"
           end
 
           # Validate check type
           unless [0, 1, 4, 10].include?(check_type)
-            raise FormatError, "Invalid check type in footer: #{check_type}"
+            raise Omnizip::FormatError, "Invalid check type in footer: #{check_type}"
           end
 
           # Verify CRC32
@@ -100,7 +100,7 @@ module Omnizip
           actual_crc = Zlib.crc32(crc_data)
 
           if actual_crc != stored_crc
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Stream footer CRC mismatch: expected #{stored_crc}, got #{actual_crc}"
           end
 

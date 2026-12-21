@@ -9,19 +9,19 @@ require "rubocop/rake_task"
 
 RuboCop::RakeTask.new
 
-# The native Rust extensions (cabriolet_native, excavate_native):
+# The native Rust extensions (microsoft_native, nested_native):
 # rake-compiler drives the compile, and the cross-gem dock derives the
 # native:<platform> tasks from RUBY_TARGET.
 require "rb_sys/extensiontask"
 
 gemspec = Gem::Specification.load("omnizip.gemspec")
 
-RbSys::ExtensionTask.new("cabriolet_native", gemspec) do |ext|
-  ext.lib_dir = "lib/cabriolet"
+RbSys::ExtensionTask.new("microsoft_native", gemspec) do |ext|
+  ext.lib_dir = "lib/omnizip/formats"
 end
 
-RbSys::ExtensionTask.new("excavate_native", gemspec) do |ext|
-  ext.lib_dir = "lib/excavate"
+RbSys::ExtensionTask.new("nested_native", gemspec) do |ext|
+  ext.lib_dir = "lib/omnizip/extraction"
 end
 
 # rb_sys registers one shared "rb_sys:env:default" task per ExtensionTask

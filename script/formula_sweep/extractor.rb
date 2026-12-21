@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-require "excavate"
+require "omnizip/extraction"
 
 module FormulaSweep
   # Extracts an archive exactly the way Fontist does (recursive package
   # extraction) and summarises what came out. Files that still look like
   # archives after a "successful" extraction are the signature of a
-  # nested archive that Excavate silently skipped.
+  # nested archive that Omnizip::Extraction silently skipped.
   class Extractor
     # Font extensions may carry installer suffixes (MSI File-table keys
     # like ARBSQDTP.TTF_0002_1025), so the extension is matched anywhere
@@ -32,7 +32,7 @@ module FormulaSweep
       files = []
       fonts = []
       residuals = []
-      Excavate::Archive.new(@archive).files(recursive_packages: true) do |path|
+      Omnizip::Extraction::Archive.new(@archive).files(recursive_packages: true) do |path|
         next unless File.file?(path)
 
         files << File.basename(path)
@@ -55,7 +55,7 @@ module FormulaSweep
     end
 
     def residual?(path)
-      type = Excavate::FileMagic.detect(path)
+      type = Omnizip::Extraction::FileMagic.detect(path)
       return false unless ARCHIVE_TYPES.include?(type)
 
       # A bare PE (MZ magic) is a normal file in installers, not a
@@ -70,7 +70,7 @@ module FormulaSweep
     end
 
     def residual_name(path)
-      "#{File.basename(path)} (#{Excavate::FileMagic.detect(path)})"
+      "#{File.basename(path)} (#{Omnizip::Extraction::FileMagic.detect(path)})"
     end
   end
 end

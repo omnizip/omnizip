@@ -71,11 +71,11 @@ module Omnizip
           # Reference: /Users/mulgogi/src/external/xz/src/liblzma/common/index_hash.c:191-193
           indicator = input.getbyte
           if indicator.nil?
-            raise FormatError, "Unexpected end of stream in index indicator"
+            raise Omnizip::FormatError, "Unexpected end of stream in index indicator"
           end
 
           if indicator != INDEX_INDICATOR
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid index indicator: expected 0x00, got 0x#{indicator.to_s(16).upcase}"
           end
 
@@ -88,7 +88,7 @@ module Omnizip
           index_data.write(VLI.encode(num_records))
 
           if num_records > 1_000_000_000
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Suspiciously large number of index records: #{num_records}"
           end
 
@@ -100,7 +100,7 @@ module Omnizip
 
             # Validate unpadded size (per XZ Utils index_decoder.c:130-133)
             if unpadded_size < UNPADDED_SIZE_MIN || unpadded_size > UNPADDED_SIZE_MAX
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Invalid unpadded size: #{unpadded_size} " \
                     "(must be between #{UNPADDED_SIZE_MIN} and #{UNPADDED_SIZE_MAX})"
             end
@@ -111,7 +111,7 @@ module Omnizip
             # Validate uncompressed size against VLI maximum (per XZ spec Section 1.2)
             # VLI values are limited to 63 bits to keep the encoded size at 9 bytes or less
             if uncompressed_size > VLI::MAX_VALUE
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Invalid uncompressed size: #{uncompressed_size} " \
                     "(exceeds VLI maximum #{VLI::MAX_VALUE})"
             end
@@ -129,14 +129,14 @@ module Omnizip
           # Read padding
           padding = input.read(padding_needed) || ""
           if padding.bytesize < padding_needed
-            raise FormatError, "Unexpected end of stream in index padding"
+            raise Omnizip::FormatError, "Unexpected end of stream in index padding"
           end
 
           # Validate that padding bytes are all null (per XZ Utils index_decoder.c:160)
           # Reference: /Users/mulgogi/src/external/xz/src/liblzma/common/index_decoder.c:157-163
           # "Index Padding MUST contain only null bytes" (XZ spec Section 4.1)
           unless padding.bytes.all?(&:zero?)
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Index padding contains non-null bytes: #{padding.bytes.map do |b|
                     '0x%02x' % b
                   end.join(', ')}"
@@ -148,7 +148,7 @@ module Omnizip
           # Read and verify CRC32
           stored_crc_bytes = input.read(4)
           if stored_crc_bytes.nil? || stored_crc_bytes.bytesize < 4
-            raise FormatError, "Unexpected end of stream in index CRC32"
+            raise Omnizip::FormatError, "Unexpected end of stream in index CRC32"
           end
 
           stored_crc = stored_crc_bytes.unpack1("V")
@@ -157,7 +157,7 @@ module Omnizip
           actual_crc = Zlib.crc32(index_data.string)
 
           if actual_crc != stored_crc
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Index CRC mismatch: expected #{stored_crc}, got #{actual_crc}"
           end
 

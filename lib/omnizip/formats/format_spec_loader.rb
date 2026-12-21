@@ -36,7 +36,7 @@ module Omnizip
           spec_file = File.join(config_dir, "#{format_name}_spec.yml")
 
           unless File.exist?(spec_file)
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Format specification not found: #{spec_file}"
           end
 
@@ -53,7 +53,7 @@ module Omnizip
           register_spec(format_name, spec)
           spec
         rescue Psych::SyntaxError => e
-          raise FormatError,
+          raise Omnizip::FormatError,
                 "Invalid YAML in #{spec_file}: #{e.message}"
         end
 
@@ -131,7 +131,7 @@ module Omnizip
         # @raise [FormatError] If the spec is invalid
         def validate_spec(parsed_yaml, format_name)
           unless parsed_yaml.is_a?(Hash) && parsed_yaml[:format]
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid format specification for #{format_name}: " \
                   "missing 'format' key"
           end
@@ -142,7 +142,7 @@ module Omnizip
           required_keys.each do |key|
             next if format_data[key]
 
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid format specification for #{format_name}: " \
                   "missing required key '#{key}'"
           end

@@ -1,5 +1,5 @@
 # Build per-platform gems that carry BOTH the precompiled magnus
-# extensions (cabriolet_native + excavate_native, cross-built by
+# extensions (microsoft_native + nested_native, cross-built by
 # oxidize-rb/actions/cross-gem) and the vendored omnizip-ffi cdylib,
 # so `gem install omnizip` gives Rust acceleration with zero
 # compilation on every platform we ship.

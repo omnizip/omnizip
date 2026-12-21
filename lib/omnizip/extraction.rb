@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "fileutils"
+require "tmpdir"
+
 module Omnizip
   # Provides selective extraction capabilities for archives
   #
@@ -111,5 +114,24 @@ module Omnizip
         end
       end
     end
+    class Error < StandardError; end
+
+    class TargetExistsError < Error; end
+
+    class TargetNotEmptyError < Error; end
+
+    class TargetNotFoundError < Error; end
+
+    class UnknownArchiveError < Error; end
+
+    autoload :VERSION, "omnizip/extraction/version"
+    autoload :FileMagic, "omnizip/extraction/file_magic"
+    autoload :Filesystem, "omnizip/extraction/filesystem"
+    autoload :Selection, "omnizip/extraction/selection"
+    autoload :NestedCabFallback, "omnizip/extraction/nested_cab_fallback"
+    autoload :Native, "omnizip/extraction/native"
+    autoload :Extractors, "omnizip/extraction/extractors"
+    autoload :Archive, "omnizip/extraction/archive"
+    autoload :CLI, "omnizip/extraction/cli"
   end
 end
