@@ -60,7 +60,7 @@ module Omnizip
           )
           calculated = Entry.calculate_checksum(header_data)
           unless checksum == calculated
-            raise Error, "TAR header checksum mismatch"
+            raise Omnizip::Error, "TAR header checksum mismatch"
           end
 
           entry

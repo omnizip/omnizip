@@ -1,3 +1,3 @@
 [workspace]
-members = ["ext/cabriolet_native", "ext/excavate_native"]
+members = ["ext/microsoft_native", "ext/nested_native"]
 resolver = "2"

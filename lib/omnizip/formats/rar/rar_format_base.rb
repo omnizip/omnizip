@@ -94,7 +94,7 @@ module Omnizip
           code = spec.format.compression_methods[method]
           return code if code
 
-          raise FormatError,
+          raise Omnizip::FormatError,
                 "Unsupported compression method: #{method}"
         end
 
@@ -133,7 +133,7 @@ module Omnizip
           code = spec.format.block_types[type]
           return code if code
 
-          raise FormatError, "Unknown block type: #{type}"
+          raise Omnizip::FormatError, "Unknown block type: #{type}"
         end
 
         # Get block type symbol from code
@@ -146,7 +146,7 @@ module Omnizip
           name = types.key(code)
           return name if name
 
-          raise FormatError, "Unknown block type code: #{code}"
+          raise Omnizip::FormatError, "Unknown block type code: #{code}"
         end
 
         # Check if format supports a feature
@@ -197,7 +197,7 @@ module Omnizip
 
           loop do
             byte = io.read(1)&.unpack1("C")
-            raise FormatError, "Unexpected EOF" unless byte
+            raise Omnizip::FormatError, "Unexpected EOF" unless byte
 
             result |= (byte & 0x7F) << shift
             break if byte.nobits?(0x80)

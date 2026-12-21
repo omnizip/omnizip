@@ -42,7 +42,7 @@ module Omnizip
           when :best
             compress_deflate(data, level: Zlib::BEST_COMPRESSION)
           else
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Unsupported compression method: #{method}"
           end
         end

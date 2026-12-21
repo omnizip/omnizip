@@ -91,30 +91,30 @@ RSpec.configure do |config|
   # Include helpers in all specs
   config.include SpecHelpers
 
-  # Cabriolet specs live under spec/cabriolet; ensure command handlers
+  # Microsoft-format specs live under spec/omnizip/formats; ensure command handlers
   # are always registered before each test (command_registry_spec
   # clears the registry in after hooks).
   config.before do
-    require "cabriolet/cli" unless defined?(Cabriolet::CLI)
+    require "omnizip/formats/cli" unless defined?(Omnizip::Formats::CLI)
 
-    Cabriolet::Commands::CommandRegistry.register_format(:cab, Cabriolet::CAB::CommandHandler)
-    Cabriolet::Commands::CommandRegistry.register_format(:chm, Cabriolet::CHM::CommandHandler)
-    Cabriolet::Commands::CommandRegistry.register_format(:szdd, Cabriolet::SZDD::CommandHandler)
-    Cabriolet::Commands::CommandRegistry.register_format(:kwaj, Cabriolet::KWAJ::CommandHandler)
-    Cabriolet::Commands::CommandRegistry.register_format(:hlp, Cabriolet::HLP::CommandHandler)
-    Cabriolet::Commands::CommandRegistry.register_format(:lit, Cabriolet::LIT::CommandHandler)
-    Cabriolet::Commands::CommandRegistry.register_format(:oab, Cabriolet::OAB::CommandHandler)
-    Cabriolet::Commands::CommandRegistry.register_format(
+    Omnizip::Formats::Commands::CommandRegistry.register_format(:cab, Omnizip::Formats::CAB::CommandHandler)
+    Omnizip::Formats::Commands::CommandRegistry.register_format(:chm, Omnizip::Formats::CHM::CommandHandler)
+    Omnizip::Formats::Commands::CommandRegistry.register_format(:szdd, Omnizip::Formats::SZDD::CommandHandler)
+    Omnizip::Formats::Commands::CommandRegistry.register_format(:kwaj, Omnizip::Formats::KWAJ::CommandHandler)
+    Omnizip::Formats::Commands::CommandRegistry.register_format(:hlp, Omnizip::Formats::HLP::CommandHandler)
+    Omnizip::Formats::Commands::CommandRegistry.register_format(:lit, Omnizip::Formats::LIT::CommandHandler)
+    Omnizip::Formats::Commands::CommandRegistry.register_format(:oab, Omnizip::Formats::OAB::CommandHandler)
+    Omnizip::Formats::Commands::CommandRegistry.register_format(
       :installshield,
-      Cabriolet::InstallShield::CommandHandler,
+      Omnizip::Formats::InstallShield::CommandHandler,
     )
     # CLI specs invoking a command without --verbose leave the global
     # set to nil; reset so the default-value example is order-independent.
-    Cabriolet.verbose = false
+    Omnizip::Formats.verbose = false
   end
 end
 
-# Cabriolet spec helper: fixture paths resolve under spec/cabriolet.
+# Omnizip::Formats spec helper: fixture paths resolve under spec/omnizip/formats.
 def fixture_path(*path)
-  File.join(__dir__, "cabriolet", "fixtures", *path)
+  File.join(__dir__, "omnizip", "formats", "fixtures", *path)
 end

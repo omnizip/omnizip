@@ -8,7 +8,7 @@
 #      sibling checkout, no ENV pointing anywhere);
 #   2. the codec tier round-trips;
 #   3. the archive tier (ArchHandle) lists and reads entries;
-#   4. Cabriolet and Excavate are exposed (Omnizip::* aliases and the
+#   4. Omnizip::Formats and Omnizip::Extraction are exposed
 #      top-level modules) and their basic round trips work;
 #   5. on CRuby the magnus extensions are precompiled and available;
 #   6. the same installed gem still works pure-Ruby with the tier
@@ -50,31 +50,33 @@ entry = Omnizip::Backends.archive_read_entry(zip_path, "smoke.txt")
 abort "FAIL: archive tier read_entry" unless entry == data
 File.delete(zip_path)
 
-# Bundled Cabriolet / Excavate namespaces.
-abort "FAIL: Omnizip::Cabriolet alias" unless Omnizip::Cabriolet.equal?(::Cabriolet)
-abort "FAIL: Omnizip::Excavate alias" unless Omnizip::Excavate.equal?(::Excavate)
-puts "cabriolet #{Cabriolet::VERSION}, excavate #{Excavate::VERSION}"
+# Bundled Microsoft / Nested namespaces.
+abort "FAIL: Omnizip::Formats::CAB missing" unless defined?(Omnizip::Formats::CAB)
+abort "FAIL: Omnizip::Extraction::Archive missing" unless defined?(Omnizip::Extraction::Archive)
+abort "FAIL: legacy ::Cabriolet constant still defined" if defined?(::Cabriolet)
+abort "FAIL: legacy ::Excavate constant still defined" if defined?(::Excavate)
+puts "microsoft #{Omnizip::Formats::VERSION}, nested #{Omnizip::Extraction::VERSION}"
 
 if RUBY_ENGINE == "ruby"
-  abort "FAIL: Cabriolet::Native unavailable — extension not precompiled" unless Cabriolet::Native.available?
-  abort "FAIL: Excavate::Native unavailable — extension not precompiled" unless Excavate::Native.available?
-  puts "native engines available: cabriolet, excavate"
+  abort "FAIL: Omnizip::Formats::Native unavailable — extension not precompiled" unless Omnizip::Formats::Native.available?
+  abort "FAIL: Omnizip::Extraction::Native unavailable — extension not precompiled" unless Omnizip::Extraction::Native.available?
+  puts "native engines available: microsoft, nested"
 end
 
-# Cabriolet CAB write -> read round trip.
+# Microsoft CAB write -> read round trip.
 Dir.mktmpdir do |dir|
   entries = %w[a.txt sub/b.txt]
   entries.each do |rel|
     path = File.join(dir, rel)
     FileUtils.mkdir_p(File.dirname(path))
-    File.binwrite(path, "cabriolet smoke: #{rel}\n" * 4)
+    File.binwrite(path, "microsoft smoke: #{rel}\n" * 4)
   end
   cab_path = File.join(dir, "smoke.cab")
-  compressor = Cabriolet::CAB::Compressor.new
+  compressor = Omnizip::Formats::CAB::Compressor.new
   entries.each { |rel| compressor.add_file(File.join(dir, rel), rel) }
   compressor.generate(cab_path)
 
-  decompressor = Cabriolet::CAB::Decompressor.new
+  decompressor = Omnizip::Formats::CAB::Decompressor.new
   cabinet = decompressor.open(cab_path)
   abort "FAIL: cabinet files: #{cabinet.files.length}" unless cabinet.files.length == entries.length
   out_dir = File.join(dir, "out")
@@ -82,17 +84,17 @@ Dir.mktmpdir do |dir|
   entries.each do |rel|
     expected = File.binread(File.join(dir, rel))
     actual = File.binread(File.join(out_dir, rel))
-    abort "FAIL: cabriolet content mismatch for #{rel}" unless actual == expected
+    abort "FAIL: microsoft content mismatch for #{rel}" unless actual == expected
   end
 end
 
-# Excavate zip extraction round trip.
+# Nested zip extraction round trip.
 Dir.mktmpdir do |dir|
   entries = %w[a.txt sub/b.txt]
   entries.each do |rel|
     path = File.join(dir, rel)
     FileUtils.mkdir_p(File.dirname(path))
-    File.binwrite(path, "excavate smoke: #{rel}\n" * 4)
+    File.binwrite(path, "nested smoke: #{rel}\n" * 4)
   end
   zip_path = File.join(dir, "smoke.zip")
   require "omnizip"
@@ -102,15 +104,15 @@ Dir.mktmpdir do |dir|
   end
 
   Dir.mktmpdir do |out|
-    Excavate::Archive.new(zip_path).extract(out)
+    Omnizip::Extraction::Archive.new(zip_path).extract(out)
     entries.each do |rel|
       expected = File.binread(File.join(dir, rel))
       actual = File.binread(File.join(out, rel))
-      abort "FAIL: excavate content mismatch for #{rel}" unless actual == expected
+      abort "FAIL: nested content mismatch for #{rel}" unless actual == expected
     end
   end
 end
-puts "cabriolet + excavate round trips OK"
+puts "microsoft + nested round trips OK"
 
 pure = system(
   { "OMNIZIP_NO_RUST" => "1" },

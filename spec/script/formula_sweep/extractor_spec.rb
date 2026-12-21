@@ -6,7 +6,7 @@ require "tmpdir"
 require_relative "../../../script/formula_sweep/extractor"
 
 RSpec.describe FormulaSweep::Extractor, :aggregate_failures do
-  it "counts a bare font file that Excavate passes through unchanged" do
+  it "counts a bare font file that Omnizip::Extraction passes through unchanged" do
     Dir.mktmpdir("formula-extractor") do |dir|
       path = File.join(dir, "I.Ming-8.10.ttf")
       File.binwrite(path, "\x00\x01\x00\x00not-really-a-font".b)

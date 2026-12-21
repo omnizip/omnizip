@@ -5,7 +5,7 @@ require "yaml"
 module FormulaSweep
   # Loads Fontist formula YAML files and yields only the archive-backed
   # resources. Google, Apple CDN, and Windows FOD resources are served
-  # by other Fontist resource classes and never reach Excavate.
+  # by other Fontist resource classes and never reach Omnizip::Extraction.
   class FormulaIndex
     ARCHIVE_SOURCES = [nil, "", "open"].freeze
 

@@ -57,7 +57,7 @@ module Omnizip
         # Close the input stream if we opened it
         def close
           @input.close unless @input.closed?
-        rescue IOError
+        rescue Omnizip::IOError
           nil
         end
 
@@ -66,7 +66,7 @@ module Omnizip
         # @return [Boolean] True if input is open
         def closed?
           @input.closed?
-        rescue IOError
+        rescue Omnizip::IOError
           true
         end
 

@@ -156,15 +156,3 @@ end
 # file). Without this, Omnizip.compress_file and friends would not be
 # defined until the first manual reference.
 Omnizip::Convenience
-
-# Cabriolet and Excavate are bundled into the omnizip gem. Their
-# top-level modules stay the definitions (existing consumers reference
-# ::Cabriolet / ::Excavate); the Omnizip::* aliases provide the
-# canonical namespaced API.
-require "cabriolet"
-require "excavate"
-
-module Omnizip
-  Cabriolet = ::Cabriolet
-  Excavate = ::Excavate
-end

@@ -137,7 +137,7 @@ module Omnizip
         # @param level [Integer] Compression level
         # @return [Object] Compression options
         def build_compression_options(level)
-          Models::CompressionOptions.new.tap do |opts|
+          Omnizip::Models::CompressionOptions.new.tap do |opts|
             opts.level = level
           end
         end

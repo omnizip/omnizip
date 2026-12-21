@@ -45,7 +45,7 @@ module Omnizip
         def read_archive(io)
           data = io.read
           unless verify_magic_bytes(StringIO.new(data))
-            raise FormatError, "Invalid RAR v5 signature"
+            raise Omnizip::FormatError, "Invalid RAR v5 signature"
           end
 
           Dir.mktmpdir("omnizip_rar5_read") do |tmp|

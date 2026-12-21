@@ -180,12 +180,12 @@ module Omnizip
         def read_header(input)
           magic = input.read(2)
           unless magic == GZIP_MAGIC
-            raise Error, "Not a GZIP file (invalid magic bytes)"
+            raise Omnizip::Error, "Not a GZIP file (invalid magic bytes)"
           end
 
           cm = input.read(1).unpack1("C")
           unless cm == CM_DEFLATE
-            raise Error, "Unsupported GZIP compression method: #{cm}"
+            raise Omnizip::Error, "Unsupported GZIP compression method: #{cm}"
           end
 
           flags = input.read(1).unpack1("C")

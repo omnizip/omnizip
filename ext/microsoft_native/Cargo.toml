@@ -1,0 +1,14 @@
+[package]
+name = "microsoft_native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+license = "MIT OR Apache-2.0"
+description = "Rust extension for omnizip: Microsoft container formats as Omnizip::Formats::Native"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+magnus = { version = "0.9", features = ["bytes"] }
+omnizip = "0.21.137"

@@ -86,7 +86,7 @@ module Omnizip
 
           loop do
             peek_byte = input.getbyte
-            raise FormatError, "Unexpected end of stream" if peek_byte.nil?
+            raise Omnizip::FormatError, "Unexpected end of stream" if peek_byte.nil?
 
             if peek_byte == XzConst::INDEX_INDICATOR
               restore_byte_for_index(input, peek_byte)
@@ -143,7 +143,7 @@ module Omnizip
           # allowed: caller-supplied IO; FormatError follows when unsupported
           return input.ungetbyte(byte) if input.respond_to?(:ungetbyte)
 
-          raise FormatError,
+          raise Omnizip::FormatError,
                 "IO object doesn't support ungetbyte - cannot parse stream"
         end
 
@@ -159,7 +159,7 @@ module Omnizip
 
           # Validate count matches
           if index[:count] != block_count
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Index count mismatch: index says #{index[:count]}, decoded #{block_count}"
           end
 
@@ -192,13 +192,13 @@ module Omnizip
 
             # Validate sums match
             if blocks_unpadded_sum != index_unpadded_sum
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Index unpadded size mismatch: blocks sum to #{blocks_unpadded_sum}, " \
                     "index says #{index_unpadded_sum}"
             end
 
             if blocks_uncompressed_sum != index_uncompressed_sum
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Index uncompressed size mismatch: blocks sum to #{blocks_uncompressed_sum}, " \
                     "index says #{index_uncompressed_sum}"
             end
@@ -208,13 +208,13 @@ module Omnizip
             block_sizes.each_with_index do |block, i|
               record = index[:records][i]
               if block[:unpadded_size] != record[:unpadded_size]
-                raise FormatError,
+                raise Omnizip::FormatError,
                       "Index record #{i} unpadded size mismatch: block has #{block[:unpadded_size]}, " \
                       "index says #{record[:unpadded_size]}"
               end
 
               if block[:uncompressed_size] != record[:uncompressed_size]
-                raise FormatError,
+                raise Omnizip::FormatError,
                       "Index record #{i} uncompressed size mismatch: block has #{block[:uncompressed_size]}, " \
                       "index says #{record[:uncompressed_size]}"
               end
@@ -248,8 +248,8 @@ module Omnizip
             # Convert stored_backward_size to real size: (stored + 1) * 4
             real_backward_size = (footer[:backward_size] + 1) * 4
             if real_backward_size != index_size
-              raise FormatError, "Backward size mismatch: footer indicates #{real_backward_size} bytes, " \
-                                 "but index is #{index_size} bytes"
+              raise Omnizip::FormatError, "Backward size mismatch: footer indicates #{real_backward_size} bytes, " \
+                                          "but index is #{index_size} bytes"
             end
           end
         end
@@ -265,7 +265,7 @@ module Omnizip
 
           # Verify check type matches
           if footer[:check_type] != check_type
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Stream footer check type mismatch: expected #{check_type}, got #{footer[:check_type]}"
           end
 
@@ -274,8 +274,8 @@ module Omnizip
             # Convert stored_backward_size to real size: (stored + 1) * 4
             real_backward_size = (footer[:backward_size] + 1) * 4
             if real_backward_size != index_size
-              raise FormatError, "Backward size mismatch: footer indicates #{real_backward_size} bytes, " \
-                                 "but index is #{index_size} bytes"
+              raise Omnizip::FormatError, "Backward size mismatch: footer indicates #{real_backward_size} bytes, " \
+                                          "but index is #{index_size} bytes"
             end
           end
 
@@ -314,7 +314,7 @@ module Omnizip
 
               # Stream padding must be a multiple of 4 bytes
               if padding_bytes % 4 != 0
-                raise FormatError,
+                raise Omnizip::FormatError,
                       "Invalid stream padding: not a multiple of 4 bytes"
               end
 
@@ -328,7 +328,7 @@ module Omnizip
           # XZ spec: "Stream Padding MUST contain only null bytes...the size of Stream
           # Padding MUST be a multiple of four bytes."
           if padding_bytes.positive? && padding_bytes % 4 != 0
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid stream padding at EOF: #{padding_bytes} bytes (not a multiple of 4)"
           end
         end
@@ -365,7 +365,7 @@ module Omnizip
           potential_header.each_with_index do |byte, i|
             if byte != header_magic[i]
               # Invalid trailing data - not a valid XZ stream
-              raise FormatError,
+              raise Omnizip::FormatError,
                     "Trailing data: invalid stream header (byte #{i}: 0x#{byte.to_s(16)} != 0x#{header_magic[i].to_s(16)})"
             end
           end
@@ -431,14 +431,14 @@ _index_size)
           # Validate index start position is valid
           if expected_index_start.negative?
             input.seek(original_pos, ::IO::SEEK_SET)
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid backward size: #{backward_size} (#{real_backward_size} bytes) " \
                   "would place index at negative position #{expected_index_start}"
           end
 
           if expected_index_start >= file_size
             input.seek(original_pos, ::IO::SEEK_SET)
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid backward size: #{backward_size} (#{real_backward_size} bytes) " \
                   "would place index past end of file (position #{expected_index_start}, file size #{file_size})"
           end
@@ -449,14 +449,14 @@ _index_size)
 
           if index_indicator.nil?
             input.seek(original_pos, ::IO::SEEK_SET)
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid backward size: expected index indicator (0x00) at position #{expected_index_start}, " \
                   "but reached end of file"
           end
 
           if index_indicator != XzConst::INDEX_INDICATOR
             input.seek(original_pos, ::IO::SEEK_SET)
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Invalid backward size: expected index indicator (0x00) at position #{expected_index_start}, " \
                   "but found 0x#{index_indicator.to_s(16).upcase}"
           end

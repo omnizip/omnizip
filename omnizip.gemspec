@@ -13,8 +13,8 @@ Gem::Specification.new do |spec|
     Omnizip is an extractor/compressor library that implements a comprehensive set
     of data compression algorithms and archive formats, in pure Ruby.
     Supports LZMA, ZIP, 7z, RAR, XZ, CPIO, ISO 9660, PAR and more, plus
-    Cabriolet (Microsoft Cabinet, CHM, HLP, LIT, KWAJ, SZDD, InstallShield)
-    and Excavate (recursive nested-archive extraction).
+    Microsoft formats (CAB, CHM, HLP, LIT, KWAJ, SZDD, OAB, InstallShield)
+    and recursive nested-archive extraction.
   DESC
   spec.homepage = "https://github.com/omnizip/omnizip"
   spec.license = "LGPL-2.1-or-later"
@@ -25,13 +25,13 @@ Gem::Specification.new do |spec|
   spec.metadata["changelog_uri"] = "#{spec.homepage}/blob/main/CHANGELOG.md"
   spec.metadata["rubygems_mfa_required"] = "true"
 
-  # The Rust extensions (rb-sys/magnus) define Cabriolet::Native and
-  # Excavate::Native. Both extconf scripts degrade to a no-op Makefile
+  # The Rust extensions (rb-sys/magnus) define Omnizip::Formats::Native
+  # and Omnizip::Extraction::Native. Both extconf scripts degrade to a no-op Makefile
   # when a Rust toolchain is unavailable or a pure-Ruby backend is
   # requested, so the source gem installs on any platform/engine.
   spec.extensions = [
-    "ext/cabriolet_native/extconf.rb",
-    "ext/excavate_native/extconf.rb",
+    "ext/microsoft_native/extconf.rb",
+    "ext/nested_native/extconf.rb",
   ]
 
   # Specify which files should be added to the gem

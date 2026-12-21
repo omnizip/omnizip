@@ -34,7 +34,7 @@ module Omnizip
           when :fastest, :fast, :normal, :good, :best
             decompress_deflate(data)
           else
-            raise FormatError,
+            raise Omnizip::FormatError,
                   "Unsupported decompression method: #{method}"
           end
         end
@@ -58,7 +58,7 @@ module Omnizip
             Zlib::Inflate.inflate(data)
           end
         rescue StandardError => e
-          raise FormatError, "Decompression failed: #{e.message}"
+          raise Omnizip::FormatError, "Decompression failed: #{e.message}"
         end
       end
     end

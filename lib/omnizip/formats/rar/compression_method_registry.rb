@@ -42,7 +42,7 @@ module Omnizip
             method_data = methods[name]
             return method_data[:compressor] if method_data
 
-            raise Error::FormatError,
+            raise Omnizip::FormatError,
                   "No compressor registered for method: #{name}"
           end
 
@@ -55,7 +55,7 @@ module Omnizip
             method_data = methods[name]
             return method_data[:decompressor] if method_data
 
-            raise Error::FormatError,
+            raise Omnizip::FormatError,
                   "No decompressor registered for method: #{name}"
           end
 

@@ -3,7 +3,7 @@
 
 require "optparse"
 
-require "excavate"
+require "omnizip/extraction"
 
 require_relative "formula_index"
 require_relative "result_store"
@@ -23,8 +23,8 @@ FLAGS = [
 
 options = {
   formulas_dir: "/tmp/fontist-formulas/Formulas",
-  cache_dir: "/tmp/excavate-sweep-cache",
-  output_dir: "/tmp/excavate-sweep",
+  cache_dir: "/tmp/nested-sweep-cache",
+  output_dir: "/tmp/nested-sweep",
   jobs: 4,
   timeout: 900,
   resume: true,

@@ -45,7 +45,7 @@ module FormulaSweep
     end
 
     # Cache under "<sha>/<served name>": Fontist names a download after
-    # the response, and Excavate passes a non-archive file through under
+    # the response, and Omnizip::Extraction passes a non-archive file through under
     # its own basename, so the served name has to survive the cache for
     # the sweep to see exactly what Fontist sees. Naming by the
     # formula's resource key instead produced false misses whenever the
@@ -53,7 +53,7 @@ module FormulaSweep
     # Fixedsys_Excelsior.ttf, served FSEX302.ttf). A flat "<sha>" file
     # from the earlier layout is migrated into the named layout rather
     # than reused directly: it carries no extension, so a bare font
-    # resource would reach Excavate nameless and the font scan would
+    # resource would reach Omnizip::Extraction nameless and the font scan would
     # miss it.
     def cache_path(resource, checksums)
       flat = File.join(@cache_dir, checksums.first)

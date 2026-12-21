@@ -10,7 +10,7 @@ gem "csv"
 gem "rake"
 gem "rspec"
 gem "rspec-its"
-# Build the native extensions (cabriolet_native, excavate_native)
+# Build the native extensions (microsoft_native, nested_native)
 gem "rake-compiler"
 gem "rb_sys"
 # Pinned: CI resolves dependencies fresh (no lockfile), and rubocop
