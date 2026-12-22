@@ -1,13 +1,25 @@
 # frozen_string_literal: true
 
 require "bundler/gem_tasks"
-require "rspec/core/rake_task"
 
-RSpec::Core::RakeTask.new(:spec)
+# The cross-build dock (rb-sys-dock) falls back to plain `rake native:* gem`
+# without the bundle when `bundle install` cannot resolve the runtime deps on
+# a preview Ruby, so the test/doc-only task definitions are optional here.
+begin
+  require "rspec/core/rake_task"
 
-require "rubocop/rake_task"
+  RSpec::Core::RakeTask.new(:spec)
+rescue LoadError
+  nil
+end
 
-RuboCop::RakeTask.new
+begin
+  require "rubocop/rake_task"
+
+  RuboCop::RakeTask.new
+rescue LoadError
+  nil
+end
 
 # The native Rust extensions (microsoft_native, nested_native):
 # rake-compiler drives the compile, and the cross-gem dock derives the
