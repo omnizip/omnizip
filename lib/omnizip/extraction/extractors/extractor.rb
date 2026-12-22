@@ -13,34 +13,66 @@ module Omnizip
       # subclass file with a `handles` declaration, with no edits to this
       # file or to any branching logic.
       class Extractor
-        @@registry = {}
-
         class << self
           # Declare which magic-byte types this extractor handles.
-          # Called at class-body load time in each subclass.
+          # Called at class-body load time in each subclass. Records the
+          # types in a frozen subclass constant as well as the per-Ractor
+          # registry, so a fresh Ractor can rebuild the registry for
+          # already-loaded extractor classes.
           def handles(*magic_types)
-            magic_types.each { |type| @@registry[type] = self }
+            types = magic_types.map(&:to_sym).freeze
+            unless const_defined?(:HANDLED_MAGIC_TYPES, false)
+              const_set(:HANDLED_MAGIC_TYPES, types)
+            end
+
+            store = Omnizip::RactorState.read(Extractor, :registry)
+            unless store
+              store = {}
+              Omnizip::RactorState.write(Extractor, :registry, store)
+            end
+            types.each { |type| store[type] = self }
           end
 
           # Resolve the extractor class for a magic-byte type, or nil if
           # no extractor is registered. Triggers eager load of all
-          # extractor subclasses on first miss so every `handles`
+          # extractor subclasses on first use so every `handles`
           # declaration has had a chance to fire.
           def for_magic_type(type)
-            return @@registry[type] if @@registry.key?(type)
+            store = registry
+            return store[type] if store.key?(type)
 
             eager_load_subclasses!
-            @@registry[type]
+            Extractors.constants.each do |name|
+              klass = Extractors.const_get(name)
+              next unless klass.is_a?(Class) && klass < Extractor
+              next unless klass.const_defined?(:HANDLED_MAGIC_TYPES, false)
+
+              klass::HANDLED_MAGIC_TYPES.each { |t| store[t] ||= klass }
+            end
+            store[type]
           end
 
-          # The full type → class registry. Exposed for introspection
-          # (specs, debugging). Not for mutation.
+          # The full type → class registry for this Ractor. Exposed for
+          # introspection (specs, debugging). Not for mutation.
           def registry
-            @@registry
+            store = Omnizip::RactorState.read(Extractor, :registry)
+            return store if store
+
+            store = {}
+            Omnizip::RactorState.write(Extractor, :registry, store)
+            eager_load_subclasses!
+            Extractors.constants.each do |name|
+              klass = Extractors.const_get(name)
+              next unless klass.is_a?(Class) && klass < Extractor
+              next unless klass.const_defined?(:HANDLED_MAGIC_TYPES, false)
+
+              klass::HANDLED_MAGIC_TYPES.each { |type| store[type] ||= klass }
+            end
+            store
           end
 
           def registered_types
-            @@registry.keys
+            registry.keys
           end
 
           # Force-load every autoloaded constant under Extractors so that

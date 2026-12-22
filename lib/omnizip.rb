@@ -19,6 +19,8 @@
 module Omnizip
   autoload :VERSION, "omnizip/version"
   autoload :Backends, "omnizip/backends"
+  autoload :RactorState, "omnizip/ractor_state"
+  autoload :LutamlRactor, "omnizip/lutaml_ractor"
 
   autoload :Error, "omnizip/error"
   autoload :CompressionError, "omnizip/error"
@@ -156,3 +158,12 @@ end
 # file). Without this, Omnizip.compress_file and friends would not be
 # defined until the first manual reference.
 Omnizip::Convenience
+
+module Omnizip
+  # Prepare the library for use from non-main Ractors. Ruby 3.3 and
+  # earlier cannot autoload constants inside a Ractor, so call this in
+  # the main Ractor first on those versions; Ruby 3.4+ needs no warm-up.
+  def self.preload_for_ractor!
+    RactorState.preload!
+  end
+end

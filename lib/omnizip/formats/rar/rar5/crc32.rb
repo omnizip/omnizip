@@ -8,14 +8,16 @@ module Omnizip
         class CRC32
           POLYNOMIAL = 0xEDB88320
 
-          # Generate CRC32 lookup table
+          # Generate CRC32 lookup table (per Ractor)
           def self.generate_table
-            @generate_table ||= (0..255).map do |i|
-              crc = i
-              8.times do
-                crc = (crc >> 1) ^ ((crc & 1) * POLYNOMIAL)
+            Omnizip::RactorState.memo(self, :generate_table) do
+              (0..255).map do |i|
+                crc = i
+                8.times do
+                  crc = (crc >> 1) ^ ((crc & 1) * POLYNOMIAL)
+                end
+                crc
               end
-              crc
             end
           end
 

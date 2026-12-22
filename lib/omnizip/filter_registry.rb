@@ -16,7 +16,9 @@ module Omnizip
       bcj: { const: "Omnizip::Filters::BCJ", formats: [:seven_zip] },
       bcj2: { const: "Omnizip::Filters::Bcj2", formats: [:seven_zip] },
       delta: { const: "Omnizip::Filters::Delta", formats: %i[xz seven_zip] },
-    }.freeze
+    }.transform_values do |spec|
+      { const: spec[:const].freeze, formats: spec[:formats].freeze }.freeze
+    end.freeze
 
     class << self
       def not_found_error_class
@@ -72,14 +74,19 @@ module Omnizip
       end
 
       def filters_for_format(format)
-        # Ensure all lazy triggers have fired so the format filter list
-        # reflects every registered builtin.
+        # Ensure all built-in and runtime-registered lazy triggers have
+        # fired so the format filter list is complete in this Ractor.
+        BUILTIN_FILTERS.each_key { |name| get(name) }
         lazy_triggers.keys.dup.each { |name| get(name) }
 
         storage.select { |_, info| info[:formats]&.include?(format) }.keys
       end
 
       private
+
+      def builtin_registered?(key)
+        BUILTIN_FILTERS.key?(key) || BUILTIN_FILTERS.key?(key.to_s)
+      end
 
       def entry_for(name)
         # Reads hold the same mutex register writes under. The lazy
@@ -92,22 +99,17 @@ module Omnizip
         trigger = synchronize { lazy_triggers[normalized] }
         if trigger
           trigger.call # outside the lock — it re-enters via register
-          return synchronize { storage[normalized] }
+          entry = synchronize { storage[normalized] }
+          return entry if entry
         end
 
-        nil
+        spec = BUILTIN_FILTERS[normalized] || BUILTIN_FILTERS[normalized.to_s]
+        return nil unless spec
+
+        klass = Object.const_get(spec[:const])
+        register(normalized, klass, formats: spec[:formats])
+        synchronize { storage[normalized] }
       end
     end
-  end
-end
-
-# Lazy triggers — each trigger resolves the filter's class (firing
-# autoload) and registers it with its declared formats. Idempotent:
-# register overwrites the storage entry. Survives reset! because the
-# trigger proc is held by FilterRegistry, not the storage.
-Omnizip::FilterRegistry::BUILTIN_FILTERS.each do |name, spec|
-  Omnizip::FilterRegistry.register_lazy(name) do
-    klass = Object.const_get(spec[:const])
-    Omnizip::FilterRegistry.register(name, klass, formats: spec[:formats])
   end
 end

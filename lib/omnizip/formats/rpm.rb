@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "zlib"
+require "open3"
+
 require "fileutils"
 require "stringio"
 require "tempfile"
@@ -389,7 +392,6 @@ module Omnizip
 
           case compressor
           when "gzip"
-            require "zlib"
             data = io.read
             plain = Backends.decompress(
               "gzip", data, Backends::UNKNOWN_LENGTH
@@ -426,8 +428,6 @@ module Omnizip
 
         # Decompress data using external command
         def decompress_with_command(cmd, *args, data)
-          require "open3"
-
           output = +""
           Open3.popen3(cmd, *args) do |stdin, stdout, _stderr, wait_thr|
             stdin.binmode

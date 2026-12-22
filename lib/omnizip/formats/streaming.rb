@@ -17,20 +17,24 @@ module Omnizip
           chm: :stream_chm_files,
         }.freeze
 
-        @registered_methods = {}
-
         class << self
           # Register a streaming method for a format at runtime.
           #
           # @param format [Symbol] Format identifier
           # @param method_name [Symbol] Method name on StreamParser instances
           def register_stream_method(format, method_name)
-            @registered_methods[format] = method_name
+            registered_methods[format] = method_name
           end
 
           # Get the streaming method for a format (runtime registry first, then built-in).
           def stream_method_for(format)
-            @registered_methods[format] || STREAM_METHODS[format]
+            registered_methods[format] || STREAM_METHODS[format]
+          end
+
+          private
+
+          def registered_methods
+            Omnizip::RactorState.memo(self, :registered_methods) { {} }
           end
         end
 

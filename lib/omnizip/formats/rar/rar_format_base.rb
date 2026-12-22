@@ -1,7 +1,10 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 begin
   require "lutaml/model"
+  Omnizip::LutamlRactor if defined?(Lutaml::Model::Attribute)
 rescue LoadError, ArgumentError
   # lutaml-model not available, using simple classes
 end
@@ -230,7 +233,6 @@ module Omnizip
         # @param data [String] The data to checksum
         # @return [Integer] The CRC32 value
         def calculate_crc32(data)
-          require "zlib"
           Zlib.crc32(data)
         end
       end

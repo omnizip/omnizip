@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "io/console"
+
 #
 # Copyright (C) 2025 Ribose Inc.
 #
@@ -114,7 +116,6 @@ module Omnizip
           ENV["COLUMNS"].to_i
         elsif $stdout.tty?
           begin
-            require "io/console"
             $stdout.winsize[1]
           rescue LoadError, NoMethodError
             80 # Default fallback

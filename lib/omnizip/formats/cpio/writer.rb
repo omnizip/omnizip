@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 require "fileutils"
 
 module Omnizip
@@ -223,7 +225,6 @@ module Omnizip
         # @param data [String] Data to checksum
         # @return [Integer] CRC32 checksum
         def calculate_checksum(data)
-          require "zlib"
           Zlib.crc32(data) & 0xFFFFFFFF
         end
       end

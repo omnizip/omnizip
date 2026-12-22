@@ -16,7 +16,7 @@ module Omnizip
       module Constants
         # XAR magic number: "xar!" in big-endian
         MAGIC = 0x78617221
-        MAGIC_BYTES = "xar!".b
+        MAGIC_BYTES = "xar!".b.freeze
 
         # Header size (bytes)
         HEADER_SIZE = 28

@@ -115,14 +115,30 @@ module Omnizip
     CAB_EXTRACT_OPTIONS = %i[salvage preserve_paths set_timestamps progress].freeze
 
     class << self
-      attr_accessor :verbose, :default_buffer_size
+      def verbose
+        Omnizip::RactorState.memo(self, :verbose) { false }
+      end
+
+      def verbose=(value)
+        Omnizip::RactorState.write(self, :verbose, value)
+      end
+
+      def default_buffer_size
+        Omnizip::RactorState.memo(self, :default_buffer_size) { 65_536 }
+      end
+
+      def default_buffer_size=(value)
+        Omnizip::RactorState.write(self, :default_buffer_size, value)
+      end
 
       def algorithm_factory
-        @algorithm_factory ||= AlgorithmFactory.new
+        Omnizip::RactorState.memo(self, :algorithm_factory) do
+          AlgorithmFactory.new
+        end
       end
 
       def algorithm_factory=(factory)
-        @algorithm_factory = factory
+        Omnizip::RactorState.write(self, :algorithm_factory, factory)
       end
 
       def plugin_manager

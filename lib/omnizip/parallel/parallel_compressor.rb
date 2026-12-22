@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 require "fractor"
 require "fileutils"
 
@@ -98,7 +100,6 @@ level: 6)
           when :store
             data
           when :deflate
-            require "zlib"
             rust_level = level.to_i.negative? ? 6 : level.to_i.clamp(0, 9)
             Omnizip::Backends.compress("deflate", data, rust_level) do
               Zlib::Deflate.new(level, -Zlib::MAX_WBITS).deflate(data, Zlib::FINISH)

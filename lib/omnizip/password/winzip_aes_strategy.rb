@@ -1,5 +1,8 @@
 # frozen_string_literal: true
 
+require "openssl"
+require "securerandom"
+
 module Omnizip
   module Password
     # WinZip AES encryption (recommended)
@@ -32,8 +35,6 @@ module Omnizip
       # @param data [String] Data to encrypt
       # @return [String] Encrypted data with authentication
       def encrypt(data)
-        require "openssl"
-
         # Generate salt
         salt = generate_salt
 
@@ -60,8 +61,6 @@ module Omnizip
       # @param data [String] Encrypted data
       # @return [String] Decrypted data
       def decrypt(data)
-        require "openssl"
-
         # Extract components
         salt_size = salt_length
         salt = data[0, salt_size]
@@ -156,13 +155,10 @@ module Omnizip
       end
 
       def generate_salt
-        require "securerandom"
         SecureRandom.random_bytes(salt_length)
       end
 
       def derive_winzip_keys(salt)
-        require "openssl"
-
         # WinZip uses PBKDF2 with HMAC-SHA1
         key_material = OpenSSL::PKCS5.pbkdf2_hmac(
           password,
@@ -182,7 +178,6 @@ module Omnizip
       end
 
       def calculate_hmac(key, data)
-        require "openssl"
         OpenSSL::HMAC.digest(OpenSSL::Digest.new("SHA1"), key, data)[0, 10]
       end
     end

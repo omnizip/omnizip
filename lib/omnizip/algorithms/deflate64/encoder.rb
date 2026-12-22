@@ -100,7 +100,7 @@ module Omnizip
             [length, [257 + index,
                       length - LENGTH_START[index] - MIN_MATCH_LENGTH,
                       LENGTH_EXTRA_BITS[index]]]
-          end.freeze
+          end.transform_values(&:freeze).freeze
 
           def initialize(tokens)
             @tokens = tokens

@@ -47,11 +47,11 @@ module Omnizip
             !command_path.nil?
           end
 
-          # Get unrar command path
+          # Get unrar command path (per Ractor)
           #
           # @return [String, nil] Path to unrar or nil
           def command_path
-            @command_path ||= find_command
+            Omnizip::RactorState.memo(self, :command_path) { find_command }
           end
 
           # Extract RAR archive to directory
@@ -269,7 +269,7 @@ module Omnizip
           # Cleared by .clear_extract_cache!; an at_exit sweeper
           # reclaims everything at normal process termination.
           def extract_cache
-            @extract_cache ||= {}
+            Omnizip::RactorState.memo(self, :extract_cache) { {} }
           end
 
           # Drop the extraction cache and remove its directories
@@ -280,10 +280,11 @@ module Omnizip
 
           # Reclaim spill directories when the process exits normally
           def install_exit_sweeper
-            return if @exit_sweeper_installed
+            return unless Omnizip::RactorState.main?
+            return if Omnizip::RactorState.read(self, :exit_sweeper_installed)
 
             at_exit { clear_extract_cache! }
-            @exit_sweeper_installed = true
+            Omnizip::RactorState.write(self, :exit_sweeper_installed, true)
           end
 
           # Build extract command

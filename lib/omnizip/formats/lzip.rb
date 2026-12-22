@@ -31,7 +31,7 @@ module Omnizip
     module Lzip
       # Lzip magic bytes: "LZIP" in ASCII
       # Reference: lzip_decoder.c:106
-      MAGIC = [0x4C, 0x5A, 0x49, 0x50].pack("C*")
+      MAGIC = [0x4C, 0x5A, 0x49, 0x50].pack("C*").freeze
 
       # Fixed LC/LP/PB values for lzip format
       # Reference: lzip_decoder.c:23-26

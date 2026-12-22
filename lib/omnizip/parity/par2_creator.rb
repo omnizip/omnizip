@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 require "digest"
 require "fileutils"
 
@@ -331,7 +333,6 @@ progress: nil)
       # @param block [String] Block data
       # @return [String] Packed CRC32 (4 bytes)
       def calculate_block_crc32(block)
-        require "zlib"
         [Zlib.crc32(block)].pack("L<")
       end
 

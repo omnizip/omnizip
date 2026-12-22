@@ -49,20 +49,18 @@ module Omnizip
         installshield: "Omnizip::Formats::InstallShield::Parser",
       }.freeze
 
-      @registered_parsers = {}
-
       class << self
         # Register a parser class for a format at runtime.
         #
         # @param format [Symbol] Format identifier
         # @param parser_class [Class] Parser class
         def register_parser(format, parser_class)
-          @registered_parsers[format] = parser_class
+          registered_parsers[format] = parser_class
         end
 
         # Clear all runtime-registered parsers. Useful for testing.
         def clear_registered_parsers
-          @registered_parsers.clear
+          registered_parsers.clear
         end
 
         # Detect format from file path.
@@ -108,10 +106,14 @@ module Omnizip
         # @param format [Symbol] Format symbol
         # @return [Class, nil] Parser class
         def format_to_parser(format)
-          @registered_parsers[format] || builtin_parser(format)
+          registered_parsers[format] || builtin_parser(format)
         end
 
         private
+
+        def registered_parsers
+          Omnizip::RactorState.memo(self, :registered_parsers) { {} }
+        end
 
         def builtin_parser(format)
           class_name = BUILTIN_PARSERS[format]

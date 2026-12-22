@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "etc"
+
 require "fractor"
 
 module Omnizip
@@ -217,7 +219,6 @@ module Omnizip
       #
       # @return [Integer] number of CPUs
       def detect_cpu_count
-        require "etc"
         Etc.nprocessors
       rescue StandardError
         4 # fallback

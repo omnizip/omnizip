@@ -23,6 +23,14 @@ module Omnizip
     class PluginManager
       include Singleton
 
+      class << self
+        # Singleton.instance stores a class ivar, which non-main Ractors
+        # cannot write. Use per-Ractor storage instead.
+        def instance
+          Omnizip::RactorState.memo(self, :instance) { new }
+        end
+      end
+
       # @return [Hash] Plugin registry by name
       attr_reader :plugins
 

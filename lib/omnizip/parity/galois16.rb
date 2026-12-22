@@ -38,6 +38,11 @@ module Omnizip
           # Special cases for zero
           @log_table[0] = LIMIT
           @antilog_table[LIMIT] = 0
+
+          # Frozen integer arrays are shareable; non-main Ractors read
+          # these tables directly without copying.
+          @log_table.freeze
+          @antilog_table.freeze
         end
 
         # Get log value (discrete logarithm)

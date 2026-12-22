@@ -40,13 +40,12 @@ module Omnizip
         ].freeze
 
         class << self
-          # The shared binding, or nil when no layer can load. Load
-          # failures are cached per layer: a missing library is a
-          # stable condition, not something to re-attempt per call.
+          # The binding for the current Ractor, or nil when no layer can
+          # load. Load failures are cached per layer: a missing library
+          # is a stable condition, not something to re-attempt per call.
+          # Fiddle handles are Ractor-local, so the cache is too.
           def instance
-            return @instance if defined?(@instance)
-
-            @instance = open
+            Omnizip::RactorState.memo(self, :instance) { open }
           end
 
           def available?
@@ -81,10 +80,7 @@ module Omnizip
           # specs exercising fallback/absence paths need a clean
           # slate; production never calls this).
           def forget!
-            # Remove the ivar entirely: assigning nil would leave it
-            # defined, and `instance`'s `defined?` guard would return
-            # the nil forever without ever re-opening the library.
-            remove_instance_variable(:@instance) if defined?(@instance)
+            Omnizip::RactorState.delete(self, :instance)
             nil
           end
 
@@ -135,6 +131,10 @@ module Omnizip
           private
 
           def open
+            # Fiddle and the ffi gem are not Ractor-safe. Non-main
+            # Ractors stay on the pure-Ruby tier.
+            return nil unless Omnizip::RactorState.main?
+
             path = resolve_path
             return nil if path.nil?
 

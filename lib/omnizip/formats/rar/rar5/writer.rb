@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "base64"
+
 module Omnizip
   module Formats
     module Rar
@@ -45,7 +47,7 @@ module Omnizip
         class Writer
           # RAR5 signature: "Rar!\x1A\x07\x01\x00"
           RAR5_SIGNATURE = [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07, 0x01,
-                            0x00].pack("C*")
+                            0x00].pack("C*").freeze
 
           # Threshold for automatic compression selection (1 KB)
           AUTO_COMPRESS_THRESHOLD = 1024
@@ -559,8 +561,6 @@ module Omnizip
           # File encryption extra record (spec type 0x01): AES-256
           # parameters the reader needs to derive the key and IV.
           def build_encryption_extra_record(header)
-            require "base64"
-
             kdf_count = Math.log2(header.kdf_iterations).round
             record = [].concat(VINT.encode(0x01)) # record type
               .concat(VINT.encode(header.version)) # 0 = AES-256

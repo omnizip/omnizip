@@ -374,12 +374,22 @@ module Omnizip
       module_function
 
       def compress(codec, data, level)
-        Implementations::Rust::Library.instance.compress(codec, data, level)
+        rust_library!.compress(codec, data, level)
       end
 
       def decompress(codec, data, expected_len)
-        Implementations::Rust::Library.instance.decompress(codec, data, expected_len)
+        rust_library!.decompress(codec, data, expected_len)
       end
+
+      def rust_library!
+        lib = Implementations::Rust::Library.instance
+        return lib if lib
+
+        raise Error,
+              "omnizip: rust backend unavailable " \
+              "(Fiddle/FFI are not Ractor-safe; use OMNIZIP_BACKEND=auto or ruby)"
+      end
+      private_class_method :rust_library!
     end
 
     class Error < StandardError; end

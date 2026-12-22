@@ -3,6 +3,7 @@
 require "yaml"
 begin
   require "lutaml/model"
+  Omnizip::LutamlRactor if defined?(Lutaml::Model::Attribute)
 rescue LoadError, ArgumentError
   # lutaml-model not available, using simple classes
 end
@@ -61,14 +62,14 @@ module Omnizip
         #
         # @return [Hash<String, FormatSpecification>] All loaded specs
         def all_specs
-          @all_specs ||= {}
+          Omnizip::RactorState.memo(self, :all_specs) { {} }
         end
 
         # Clear all loaded specifications (primarily for testing)
         #
         # @return [void]
         def clear_specs
-          @all_specs = {}
+          Omnizip::RactorState.write(self, :all_specs, {})
         end
 
         # Check if a format specification is loaded

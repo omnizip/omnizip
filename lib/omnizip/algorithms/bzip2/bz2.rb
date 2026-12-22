@@ -65,7 +65,7 @@ module Omnizip
                   end
           end
           crc
-        end
+        end.freeze
 
         # Compress `input` into a standard .bz2 stream. `level`
         # (1-9) selects the block size in 100 KB steps.

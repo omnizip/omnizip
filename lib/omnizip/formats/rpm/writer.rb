@@ -40,7 +40,7 @@ module Omnizip
           xz: { name: "xz", flags: "9" },
           zstd: { name: "zstd", flags: "19" },
           none: { name: nil, flags: nil },
-        }.freeze
+        }.transform_values(&:freeze).freeze
 
         # Architecture mapping
         ARCHITECTURES = {

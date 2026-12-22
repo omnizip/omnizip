@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "io/console"
+
 module Omnizip
   # Password protection module
   # Provides encryption and password validation for archives
@@ -48,8 +50,6 @@ module Omnizip
       # @param confirm [Boolean] Require confirmation
       # @return [String] Password entered by user
       def prompt(confirm: true)
-        require "io/console"
-
         print "Enter password: "
         password = $stdin.noecho(&:gets).chomp
         puts

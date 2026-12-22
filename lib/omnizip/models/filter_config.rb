@@ -17,6 +17,7 @@
 #
 
 require "lutaml/model"
+Omnizip::LutamlRactor if defined?(Lutaml::Model::Attribute)
 
 module Omnizip
   module Models

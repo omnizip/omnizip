@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "lutaml/model"
+Omnizip::LutamlRactor if defined?(Lutaml::Model::Attribute)
 require "json"
 
 module Omnizip

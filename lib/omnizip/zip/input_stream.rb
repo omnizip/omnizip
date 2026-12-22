@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 require "stringio"
 
 module Omnizip
@@ -234,7 +236,6 @@ module Omnizip
 
       # Decompress using Deflate
       def decompress_deflate(data)
-        require "zlib"
         Backends.decompress("deflate", data, Backends::UNKNOWN_LENGTH) do
           Zlib::Inflate.new(-Zlib::MAX_WBITS).inflate(data)
         end

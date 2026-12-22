@@ -4,13 +4,19 @@ module Omnizip
   module Converter
     # Registry for conversion strategies
     class ConversionRegistry
-      @strategies = []
+      BUILTIN_STRATEGY_NAMES = %w[
+        ZipToSevenZipStrategy
+        SevenZipToZipStrategy
+        ExtractRepackStrategy
+      ].freeze
 
       class << self
         # Register a conversion strategy
         # @param strategy_class [Class] Strategy class
         def register(strategy_class)
-          @strategies << strategy_class unless @strategies.include?(strategy_class)
+          list = strategies
+          list << strategy_class unless list.include?(strategy_class)
+          strategy_class
         end
 
         # Find strategy for source and target formats
@@ -18,13 +24,16 @@ module Omnizip
         # @param target [String] Target file path
         # @return [Class, nil] Strategy class or nil
         def find_strategy(source, target)
-          @strategies.find { |strategy| strategy.can_convert?(source, target) }
+          strategies.find { |strategy| strategy.can_convert?(source, target) }
         end
 
-        # Get all registered strategies
+        # Get all registered strategies. Seeded with the built-ins per
+        # Ractor; reset drops them for this Ractor only.
         # @return [Array<Class>] List of strategy classes
         def strategies
-          @strategies
+          Omnizip::RactorState.memo(self, :strategies) do
+            BUILTIN_STRATEGY_NAMES.map { |name| Converter.const_get(name) }
+          end
         end
 
         # Check if conversion is supported
@@ -37,14 +46,9 @@ module Omnizip
 
         # Reset registry (for testing)
         def reset
-          @strategies = []
+          Omnizip::RactorState.write(self, :strategies, [])
         end
       end
     end
-
-    # Register built-in strategies
-    ConversionRegistry.register(ZipToSevenZipStrategy)
-    ConversionRegistry.register(SevenZipToZipStrategy)
-    ConversionRegistry.register(ExtractRepackStrategy)
   end
 end

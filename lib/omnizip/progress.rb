@@ -80,7 +80,7 @@ module Omnizip
     #
     # @return [Configuration] Configuration object
     def self.configuration
-      @configuration ||= Configuration.new
+      Omnizip::RactorState.memo(self, :configuration) { Configuration.new }
     end
 
     # Build reporters from various input formats
