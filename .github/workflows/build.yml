@@ -29,6 +29,10 @@ jobs:
   test:
     name: Test on Ruby ${{ matrix.ruby-version }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    env:
+      # lutaml 0.12.36 has no Ruby 4.1 platform gem yet; let rb-sys compile
+      # its stable-API bindings from the installed Ruby headers on 4.1.
+      RB_SYS_STABLE_API_COMPILED_FALLBACK: "1"
     strategy:
       fail-fast: false
       max-parallel: 5
@@ -66,6 +70,15 @@ jobs:
           - { os: windows-11-arm, ruby-version: "4.0" }
     steps:
       - uses: actions/checkout@v4
+
+      # Ruby 4.1 builds lutaml's Rust extension from source (no 4.1 platform
+      # gem yet): needs cargo and libclang for rb-sys's compiled bindings.
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.ruby-version == '4.1'
+
+      - name: Install libclang (Ruby 4.1 source build)
+        if: runner.os == 'Linux' && matrix.ruby-version == '4.1'
+        run: sudo apt-get install -y libclang-dev
 
       # Interop CLIs the tool-compatibility specs consume (carried
       # over from the cimas rake workflow this replaces). Specs skip
