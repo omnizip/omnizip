@@ -64,7 +64,7 @@ module Omnizip
               "use extract_archive for archive formats"
       end
 
-      decompressor.call(compressed_path, output_path)
+      method(decompressor).call(compressed_path, output_path)
       output_path
     end
 
@@ -241,92 +241,115 @@ module Omnizip
       ".msi" => :ole,
     }.freeze
 
-    # Extension -> single-file decompressor. Each lambda takes
-    # (compressed_path, output_path) and writes the decompressed
-    # bytes; these formats are streams, not archives, so they bypass
-    # ArchiveHandler (mirrors SINGLE_FILE_COMPRESSORS). Xz exposes a
-    # path-based decompress rather than a stream one.
+    # Extension -> single-file decompressor method name. The methods
+    # live below instead of lambda values so the map holds shareable
+    # symbols and can be read from any Ractor.
     SINGLE_FILE_DECOMPRESSORS = {
-      ".gz" => lambda do |compressed, output|
-        ::File.open(compressed, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Formats::Gzip.decompress_stream(input_io, output_io)
-          end
-        end
-      end,
-      ".bz2" => lambda do |compressed, output|
-        ::File.open(compressed, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Formats::Bzip2File.decompress_stream(input_io, output_io)
-          end
-        end
-      end,
-      ".xz" => lambda do |compressed, output|
-        ::File.binwrite(output, Omnizip::Formats::Xz.decompress(compressed))
-      end,
-      ".lzma" => lambda do |compressed, output|
-        ::File.open(compressed, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Formats::LzmaAlone.decompress_stream(input_io, output_io)
-          end
-        end
-      end,
-      ".lz" => lambda do |compressed, output|
-        ::File.open(compressed, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Formats::Lzip.decompress_stream(input_io, output_io)
-          end
-        end
-      end,
-      ".zst" => lambda do |compressed, output|
-        ::File.open(compressed, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Algorithms::Zstandard.new.decompress(input_io, output_io)
-          end
-        end
-      end,
+      ".gz" => :single_file_decompress_gzip,
+      ".bz2" => :single_file_decompress_bzip2,
+      ".xz" => :single_file_decompress_xz,
+      ".lzma" => :single_file_decompress_lzma,
+      ".lz" => :single_file_decompress_lzip,
+      ".zst" => :single_file_decompress_zstd,
     }.freeze
 
     SINGLE_FILE_COMPRESSORS = {
-      ".gz" => lambda do |input, output, options|
-        Omnizip::Formats::Gzip.compress(input, output, options)
-      end,
-      ".bz2" => lambda do |input, output, options|
-        Omnizip::Formats::Bzip2File.compress(input, output, options)
-      end,
-      ".xz" => lambda do |input, output, options|
-        Omnizip::Formats::Xz.create(::File.binread(input), output, options)
-      end,
-      ".lzma" => lambda do |input, output, options|
-        ::File.open(input, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Formats::LzmaAlone.compress_stream(input_io, output_io,
-                                                        options)
-          end
-        end
-      end,
-      ".lz" => lambda do |input, output, options|
-        ::File.open(input, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Formats::Lzip.compress_stream(input_io, output_io,
-                                                   options)
-          end
-        end
-      end,
-      ".zst" => lambda do |input, output, options|
-        ::File.open(input, "rb") do |input_io|
-          ::File.open(output, "wb") do |output_io|
-            Omnizip::Algorithms::Zstandard.new.compress(input_io, output_io,
-                                                        options)
-          end
-        end
-      end,
+      ".gz" => :single_file_compress_gzip,
+      ".bz2" => :single_file_compress_bzip2,
+      ".xz" => :single_file_compress_xz,
+      ".lzma" => :single_file_compress_lzma,
+      ".lz" => :single_file_compress_lzip,
+      ".zst" => :single_file_compress_zstd,
     }.freeze
 
     # The single-file compressor matching the output extension, or nil.
     def single_file_handler(output_path)
       ext = ::File.extname(output_path).downcase
-      SINGLE_FILE_COMPRESSORS[ext]
+      handler = SINGLE_FILE_COMPRESSORS[ext]
+      handler ? method(handler) : nil
+    end
+
+    def single_file_decompress_gzip(compressed, output)
+      ::File.open(compressed, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Formats::Gzip.decompress_stream(input_io, output_io)
+        end
+      end
+    end
+
+    def single_file_decompress_bzip2(compressed, output)
+      ::File.open(compressed, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Formats::Bzip2File.decompress_stream(input_io, output_io)
+        end
+      end
+    end
+
+    def single_file_decompress_xz(compressed, output)
+      ::File.binwrite(output, Omnizip::Formats::Xz.decompress(compressed))
+    end
+
+    def single_file_decompress_lzma(compressed, output)
+      ::File.open(compressed, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Formats::LzmaAlone.decompress_stream(input_io, output_io)
+        end
+      end
+    end
+
+    def single_file_decompress_lzip(compressed, output)
+      ::File.open(compressed, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Formats::Lzip.decompress_stream(input_io, output_io)
+        end
+      end
+    end
+
+    def single_file_decompress_zstd(compressed, output)
+      ::File.open(compressed, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Algorithms::Zstandard.new.decompress(input_io, output_io)
+        end
+      end
+    end
+
+    def single_file_compress_gzip(input, output, options)
+      Omnizip::Formats::Gzip.compress(input, output, options)
+    end
+
+    def single_file_compress_bzip2(input, output, options)
+      Omnizip::Formats::Bzip2File.compress(input, output, options)
+    end
+
+    def single_file_compress_xz(input, output, options)
+      Omnizip::Formats::Xz.create(::File.binread(input), output, options)
+    end
+
+    def single_file_compress_lzma(input, output, options)
+      ::File.open(input, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Formats::LzmaAlone.compress_stream(input_io, output_io,
+                                                      options)
+        end
+      end
+    end
+
+    def single_file_compress_lzip(input, output, options)
+      ::File.open(input, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Formats::Lzip.compress_stream(input_io, output_io,
+                                                 options)
+        end
+      end
+    end
+
+    def single_file_compress_zstd(input, output, options)
+      ::File.open(input, "rb") do |input_io|
+        ::File.open(output, "wb") do |output_io|
+          Omnizip::Algorithms::Zstandard.new.compress(input_io, output_io,
+                                                      options)
+        end
+      end
     end
 
     # Archive format for a path: an explicit +format+ wins unless it

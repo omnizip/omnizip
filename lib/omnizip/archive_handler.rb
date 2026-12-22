@@ -15,8 +15,6 @@ module Omnizip
   # @example Use from a caller
   #   Omnizip::ArchiveHandler.for(:tar).create(path) { |w| w.add_file(...) }
   module ArchiveHandler
-    @handlers = {}
-
     class << self
       # Register a handler for a format symbol.
       #
@@ -24,59 +22,73 @@ module Omnizip
       # @param handler [Object] responding to the Handler interface
       # @return [void]
       def register(format, handler)
-        @handlers[format.to_sym] = handler
+        handlers[format.to_sym] = handler
       end
 
-      # Look up the handler for +format+. Triggers the registered lazy
-      # load constant if the format is one of the built-ins.
+      # Look up the handler for +format+. Resolves a built-in constant in
+      # the current Ractor when no handler has been explicitly registered.
       #
       # @param format [Symbol]
       # @return [Object]
       # @raise [Omnizip::UnsupportedFormatError] if +format+ is unknown
       def for(format)
-        handler = @handlers[format.to_sym]
+        key = format.to_sym
+        handler = handlers[key]
         return handler if handler
 
-        trigger = LAZY_LOAD_TRIGGERS[format.to_sym]
-        if trigger
-          trigger.call
-          handler = @handlers[format.to_sym]
-          return handler if handler
-        end
+        handler = resolve_builtin(key)
+        return handler if handler
 
         raise Omnizip::UnsupportedFormatError,
               "No archive handler registered for #{format.inspect}. " \
-              "Registered: #{@handlers.keys.join(', ')}"
+              "Registered: #{handlers.keys.join(', ')}"
       end
 
       # List of registered format names.
       #
       # @return [Array<Symbol>]
       def available
-        @handlers.keys
+        handlers.keys
       end
 
       # Remove a handler (primarily for testing).
       #
       # @return [void]
       def unregister(format)
-        @handlers.delete(format.to_sym)
+        handlers.delete(format.to_sym)
+      end
+
+      private
+
+      def handlers
+        Omnizip::RactorState.memo(self, :handlers) { {} }
+      end
+
+      def resolve_builtin(format)
+        const_path = LAZY_LOAD_CONSTANTS[format]
+        return nil unless const_path
+
+        # Loading the handler file self-registers it; when the constant
+        # was already loaded in another Ractor, instantiate it for this
+        # one.
+        klass = Object.const_get(const_path)
+        handlers[format] ||= klass.new
       end
     end
 
-    # Lazy triggers — referencing the constant autoloads the handler's
-    # file, which then self-registers at the bottom of the file.
-    LAZY_LOAD_TRIGGERS = {
-      zip: -> { Omnizip::ArchiveHandlers::ZipHandler },
-      rpm: -> { Omnizip::ArchiveHandlers::RpmHandler },
-      xar: -> { Omnizip::ArchiveHandlers::XarHandler },
-      ole: -> { Omnizip::ArchiveHandlers::OleHandler },
-      tar: -> { Omnizip::ArchiveHandlers::TarHandler },
-      seven_zip: -> { Omnizip::ArchiveHandlers::SevenZipHandler },
-      rar: -> { Omnizip::ArchiveHandlers::RarHandler },
-      cpio: -> { Omnizip::ArchiveHandlers::CpioHandler },
-      iso: -> { Omnizip::ArchiveHandlers::IsoHandler },
+    # Built-in handler constant paths. Plain frozen strings are shareable
+    # across Ractors (unlike lambdas), so every Ractor can resolve them.
+    LAZY_LOAD_CONSTANTS = {
+      zip: "Omnizip::ArchiveHandlers::ZipHandler",
+      rpm: "Omnizip::ArchiveHandlers::RpmHandler",
+      xar: "Omnizip::ArchiveHandlers::XarHandler",
+      ole: "Omnizip::ArchiveHandlers::OleHandler",
+      tar: "Omnizip::ArchiveHandlers::TarHandler",
+      seven_zip: "Omnizip::ArchiveHandlers::SevenZipHandler",
+      rar: "Omnizip::ArchiveHandlers::RarHandler",
+      cpio: "Omnizip::ArchiveHandlers::CpioHandler",
+      iso: "Omnizip::ArchiveHandlers::IsoHandler",
     }.freeze
-    private_constant :LAZY_LOAD_TRIGGERS
+    private_constant :LAZY_LOAD_CONSTANTS
   end
 end

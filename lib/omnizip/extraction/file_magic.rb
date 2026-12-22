@@ -21,7 +21,10 @@ module Omnizip
         Signature.new(0,   "070701".b,               :cpio),
         Signature.new(0,   "070702".b,               :cpio),
         Signature.new(0,   "MZ".b,                   :exe),
-      ].freeze
+      ].each do |signature|
+        signature.magic.freeze
+        signature.freeze
+      end.freeze
 
       MAX_READ = SIGNATURES.map do |signature|
         signature.offset + signature.magic.bytesize

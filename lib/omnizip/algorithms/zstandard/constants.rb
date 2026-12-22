@@ -100,7 +100,7 @@ module Omnizip
           [16, 1], [18, 1], [20, 1], [22, 1], [24, 2], [28, 2], [32, 3], [40, 3],
           [48, 4], [64, 6], [128, 7], [256, 8], [512, 9], [1024, 10], [2048, 11],
           [4096, 12], [8192, 13], [16384, 14], [32768, 15], [65536, 16]
-        ].freeze
+        ].map(&:freeze).freeze
 
         # Match length codes (RFC 8878 Table: match length codes, 53 entries)
         # Each entry: [baseline, extra_bits]
@@ -112,7 +112,7 @@ module Omnizip
           [35, 1], [37, 1], [39, 1], [41, 1], [43, 2], [47, 2], [51, 3], [59, 3],
           [67, 4], [83, 4], [99, 5], [131, 7], [259, 8], [515, 9], [1027, 10],
           [2051, 11], [4099, 12], [8195, 13], [16387, 14], [32771, 15], [65539, 16]
-        ].freeze
+        ].map(&:freeze).freeze
 
         # Offset codes (RFC 8878 Section 3.1.2.2.3.2)
         # OF_BASE[c] + read(c bits) = match distance for c >= 2; codes 0 and

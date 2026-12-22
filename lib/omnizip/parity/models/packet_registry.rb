@@ -9,8 +9,6 @@ module Omnizip
       # packet class implementations. Enables polymorphic packet
       # parsing based on type field.
       class PacketRegistry
-        @registry = {}
-
         class << self
           # Register a packet type
           #
@@ -22,7 +20,7 @@ module Omnizip
                     "Type ID must be 16 bytes, got #{type_id.bytesize}"
             end
 
-            @registry[type_id] = klass
+            registry[type_id] = klass
           end
 
           # Get packet class for type identifier
@@ -30,7 +28,7 @@ module Omnizip
           # @param type_id [String] 16-byte type identifier
           # @return [Class, nil] Packet class or nil if not registered
           def get(type_id)
-            @registry[type_id]
+            registry[type_id]
           end
 
           # Check if type is registered
@@ -38,14 +36,14 @@ module Omnizip
           # @param type_id [String] 16-byte type identifier
           # @return [Boolean] true if type is registered
           def registered?(type_id)
-            @registry.key?(type_id)
+            registry.key?(type_id)
           end
 
           # Get all registered packet types
           #
           # @return [Array<String>] Array of 16-byte type identifiers
           def types
-            @registry.keys
+            registry.keys
           end
 
           # Parse packet from IO and return appropriate subclass
@@ -86,16 +84,23 @@ module Omnizip
 
           # Clear all registrations (primarily for testing)
           def clear!
-            @registry.clear
+            Omnizip::RactorState.write(self, :registry, {})
+          end
+
+          private
+
+          def registry
+            Omnizip::RactorState.memo(self, :registry) do
+              {
+                MainPacket::PACKET_TYPE => MainPacket,
+                FileDescriptionPacket::PACKET_TYPE => FileDescriptionPacket,
+                IfscPacket::PACKET_TYPE => IfscPacket,
+                RecoverySlicePacket::PACKET_TYPE => RecoverySlicePacket,
+                CreatorPacket::PACKET_TYPE => CreatorPacket,
+              }
+            end
           end
         end
-
-        # Register all standard PAR2 packet types
-        register(MainPacket::PACKET_TYPE, MainPacket)
-        register(FileDescriptionPacket::PACKET_TYPE, FileDescriptionPacket)
-        register(IfscPacket::PACKET_TYPE, IfscPacket)
-        register(RecoverySlicePacket::PACKET_TYPE, RecoverySlicePacket)
-        register(CreatorPacket::PACKET_TYPE, CreatorPacket)
       end
     end
   end

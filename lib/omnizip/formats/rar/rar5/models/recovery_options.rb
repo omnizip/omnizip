@@ -2,6 +2,7 @@
 
 begin
   require "lutaml/model"
+  Omnizip::LutamlRactor if defined?(Lutaml::Model::Attribute)
 rescue LoadError, ArgumentError
   # lutaml-model not available, using simple classes
 end

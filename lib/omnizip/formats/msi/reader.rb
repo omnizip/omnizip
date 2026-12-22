@@ -253,8 +253,6 @@ module Omnizip
         # @param output_dir [String] Output directory
         # @return [Array<String>] Extracted file paths
         def extract_from_cabinets(cabinets, output_dir, key_aliases: false)
-          require "omnizip/formats"
-
           extracted_files = []
           decompressor = Omnizip::Formats::CAB::Decompressor.new
 

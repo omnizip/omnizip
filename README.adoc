@@ -109,6 +109,29 @@ archives between formats; the chunked reader/writer processes inputs far
 larger than RAM; `Omnizip::ArchiveRepairCommand` routes structural
 repair. See the guides below.
 
+=== Ractors
+
+Registries, lazy caches and configuration are per-Ractor; inside a Ractor
+use the pure-Ruby codec tier (the Fiddle and ffi bindings are not
+Ractor-safe, so the Rust FFI tier is main-Ractor only). On Ruby 3.3 and
+earlier, resolve autoloads in the main Ractor before spawning:
+
+[source,ruby]
+----
+Omnizip.preload_for_ractor! if RUBY_VERSION < "3.4"
+
+worker = Ractor.new(data) do |bytes|
+  Omnizip::Algorithms::Deflate.decompress(
+    Omnizip::Algorithms::Deflate.compress(bytes),
+  )
+end
+worker.value # .take on Ruby 3.x
+----
+
+Format-spec loading inside a Ractor requires lutaml-model 0.12.29 or
+newer. Registrations and configuration changes made inside a Ractor apply
+to that Ractor only.
+
 == Documentation
 
 * link:readme-docs/installation.adoc[Installation] ·

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "openssl"
+
 module Omnizip
   module Password
     # Base class for encryption strategies
@@ -82,7 +84,6 @@ module Omnizip
       # @param iterations [Integer] Number of iterations
       # @return [String] Derived key
       def derive_key(salt, iterations = 1000)
-        require "openssl"
         OpenSSL::PKCS5.pbkdf2_hmac(
           password,
           salt,

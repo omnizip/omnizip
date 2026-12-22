@@ -47,11 +47,12 @@ module Omnizip
         return value if value
 
         trigger = lazy_triggers[normalized]
-        if trigger
-          trigger.call
-          value = storage[normalized]
-          return value if value
-        end
+        trigger&.call
+        value = storage[normalized]
+        return value if value
+
+        value = resolve_builtin(normalized)
+        return value if value
 
         raise not_found_error_class,
               "#{label} not registered: #{key.inspect}. " \
@@ -60,7 +61,9 @@ module Omnizip
 
       def registered?(key)
         normalized = normalize_key(key)
-        storage.key?(normalized) || lazy_triggers.key?(normalized)
+        storage.key?(normalized) ||
+          lazy_triggers.key?(normalized) ||
+          builtin_registered?(normalized)
       end
 
       def available
@@ -91,12 +94,28 @@ module Omnizip
 
       private
 
+      # Whether +key+ is a built-in supplied by a subclass (so
+      # registered? is true in every Ractor, not just where it was
+      # first loaded).
+      def builtin_registered?(_key)
+        false
+      end
+
+      # Resolve a built-in on demand in the current Ractor. Subclasses
+      # override this to load from immutable constant tables instead of
+      # per-Ractor lazy-trigger hashes.
+      def resolve_builtin(_key)
+        nil
+      end
+
+      # Ractor-local storage: each Ractor gets its own registry / lazy
+      # trigger map / mutex (threads within a Ractor share them).
       def storage
-        @storage ||= {}
+        Omnizip::RactorState.memo(self, :storage) { {} }
       end
 
       def lazy_triggers
-        @lazy_triggers ||= {}
+        Omnizip::RactorState.memo(self, :lazy_triggers) { {} }
       end
 
       def synchronize(&block)
@@ -104,7 +123,7 @@ module Omnizip
       end
 
       def mutex
-        @mutex ||= Mutex.new
+        Omnizip::RactorState.memo(self, :mutex) { Mutex.new }
       end
     end
   end

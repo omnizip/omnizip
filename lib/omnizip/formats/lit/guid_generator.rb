@@ -11,7 +11,6 @@ module Omnizip
         #
         # @return [String] 16-byte random GUID
         def self.generate
-          require "securerandom"
           SecureRandom.random_bytes(16)
         end
       end

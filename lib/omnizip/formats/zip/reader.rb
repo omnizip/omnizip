@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 require "fileutils"
 
 module Omnizip
@@ -294,7 +296,6 @@ dereference_links: false)
         end
 
         def stream_deflate(io, chunk_size, crc, remaining, &block)
-          require "zlib"
           inflater = Zlib::Inflate.new(-Zlib::MAX_WBITS)
           begin
             while remaining.positive? &&
@@ -404,7 +405,6 @@ dereference_links: false)
 
         # Decompress using Deflate
         def decompress_deflate(data)
-          require "zlib"
           # ZIP uses raw deflate without zlib wrapper — the Rust tier
           # speaks exactly that ("deflate"); Zlib remains the fallback.
           Omnizip::Backends.decompress(

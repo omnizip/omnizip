@@ -19,9 +19,9 @@ module Omnizip
         # exactly as the build-time gate skips the extension.
         def available?
           return false if ENV["OMNIZIP_MICROSOFT_PURE_RUBY"] == "1"
-          return @available unless @available.nil?
+          return false unless Omnizip::RactorState.main?
 
-          @available = begin
+          Omnizip::RactorState.memo(self, :available) do
             # Cross-built platform gems stage one binary per Ruby ABI
             # (lib/microsoft/<major>.<minor>/microsoft_native.so);
             # source installs compile a single binary directly under

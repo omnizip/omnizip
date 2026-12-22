@@ -32,8 +32,16 @@ module Omnizip
     autoload :ThreadPool, "omnizip/parallel/thread_pool"
 
     class << self
-      # Global configuration
-      attr_accessor :config
+      # Global configuration (per Ractor)
+      def config
+        Omnizip::RactorState.memo(self, :config) do
+          Omnizip::Models::ParallelOptions.new
+        end
+      end
+
+      def config=(value)
+        Omnizip::RactorState.write(self, :config, value)
+      end
 
       # Configure parallel processing globally
       #
@@ -48,10 +56,10 @@ module Omnizip
       #     config.strategy = :dynamic
       #   end
       def configure
-        @config ||= Omnizip::Models::ParallelOptions.new
-        yield @config if block_given?
-        @config.validate_options!
-        @config
+        cfg = config
+        yield cfg if block_given?
+        cfg.validate_options!
+        cfg
       end
 
       # Compress directory in parallel
@@ -70,13 +78,13 @@ module Omnizip
       #   Omnizip::Parallel.compress_directory('files/', 'backup.zip')
       #   Omnizip::Parallel.compress_directory('files/', 'backup.zip', threads: 8)
       def compress_directory(dir, output, **options)
-        threads = options.delete(:threads) || @config&.threads
+        threads = options.delete(:threads) || config.threads
 
-        compressor = ParallelCompressor.new(@config, threads: threads)
+        compressor = ParallelCompressor.new(config, threads: threads)
         result = compressor.compress(dir, output, **options)
 
         # Print stats if verbose
-        if options[:verbose] || @config&.verbose
+        if options[:verbose] || config.verbose
           stats = compressor.statistics
           print_stats("Compression", stats)
         end
@@ -98,13 +106,13 @@ module Omnizip
       #   Omnizip::Parallel.extract_archive('large.zip', 'output/')
       #   Omnizip::Parallel.extract_archive('large.zip', 'output/', threads: 4)
       def extract_archive(archive, dest, **options)
-        threads = options.delete(:threads) || @config&.threads
+        threads = options.delete(:threads) || config.threads
 
-        extractor = ParallelExtractor.new(@config, threads: threads)
+        extractor = ParallelExtractor.new(config, threads: threads)
         result = extractor.extract(archive, dest, **options)
 
         # Print stats if verbose
-        if options[:verbose] || @config&.verbose
+        if options[:verbose] || config.verbose
           stats = extractor.statistics
           print_stats("Extraction", stats)
         end
@@ -116,14 +124,17 @@ module Omnizip
       #
       # @return [Omnizip::Models::ParallelOptions] configuration
       def default_config
-        @default_config ||= Omnizip::Models::ParallelOptions.new
+        Omnizip::RactorState.memo(self, :default_config) do
+          Omnizip::Models::ParallelOptions.new
+        end
       end
 
       # Reset configuration to defaults
       #
       # @return [void]
       def reset_config
-        @config = Omnizip::Models::ParallelOptions.new
+        Omnizip::RactorState.write(self, :config,
+                                   Omnizip::Models::ParallelOptions.new)
       end
 
       private
@@ -148,7 +159,8 @@ module Omnizip
 
     # Initialize default configuration
     def self.setup_default_config
-      @config = Omnizip::Models::ParallelOptions.new
+      Omnizip::RactorState.write(self, :config,
+                                 Omnizip::Models::ParallelOptions.new)
     end
 
     setup_default_config

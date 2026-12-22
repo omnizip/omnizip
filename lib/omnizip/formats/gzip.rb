@@ -25,7 +25,7 @@ module Omnizip
     #   - Uncompressed size (4 bytes, modulo 2^32)
     module Gzip
       # GZIP magic bytes
-      GZIP_MAGIC = [0x1F, 0x8B].pack("C*")
+      GZIP_MAGIC = [0x1F, 0x8B].pack("C*").freeze
 
       # Compression method (Deflate)
       CM_DEFLATE = 8

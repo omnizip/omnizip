@@ -51,15 +51,24 @@ module Omnizip
 
         super
       end
-    end
-  end
-end
 
-# Lazy triggers — explicitly re-register on each miss so the entry
-# survives reset!. Object.const_get alone doesn't re-run the file body
-# once the constant is loaded.
-Omnizip::AlgorithmRegistry::BUILTIN_ALGORITHMS.each do |name, const_path|
-  Omnizip::AlgorithmRegistry.register_lazy(name) do
-    Omnizip::AlgorithmRegistry.register(name, Object.const_get(const_path))
+      private
+
+      # Built-in lookups are driven by the frozen BUILTIN_ALGORITHMS
+      # table rather than load-time trigger procs, so every Ractor can
+      # resolve them without sharing a proc or writing a class ivar.
+      def builtin_registered?(key)
+        BUILTIN_ALGORITHMS.key?(key)
+      end
+
+      def resolve_builtin(key)
+        const_path = BUILTIN_ALGORITHMS[key]
+        return nil unless const_path
+
+        klass = Object.const_get(const_path)
+        synchronize { storage[key] ||= klass }
+        klass
+      end
+    end
   end
 end

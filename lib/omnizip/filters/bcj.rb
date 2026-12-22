@@ -88,7 +88,9 @@ module Omnizip
           xz_id: 0x09,
           seven_zip_id: 0x03030805,
         },
-      }.freeze
+      }.transform_values do |config|
+        config.transform_values { |v| v.is_a?(Array) ? v.freeze : v }.freeze
+      end.freeze
 
       # @return [Symbol] Architecture identifier
       attr_reader :architecture

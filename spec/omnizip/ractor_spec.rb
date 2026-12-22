@@ -1,0 +1,196 @@
+# frozen_string_literal: true
+
+require "spec_helper"
+require "stringio"
+require "tmpdir"
+require "zlib"
+
+RSpec.describe "Ractor compatibility" do
+  before do
+    unless defined?(Ractor) && Ractor.respond_to?(:new)
+      skip "Ractor is not available on #{RUBY_ENGINE}"
+    end
+  end
+
+  before(:all) do
+    # Ruby < 3.4 cannot autoload constants from a non-main Ractor; resolve
+    # all autoloads once in the main Ractor on those versions.
+    if defined?(Ractor) && Gem::Version.new(RUBY_VERSION) < Gem::Version.new("3.4")
+      Omnizip.preload_for_ractor!
+    end
+  end
+
+  def ractor_value(ractor)
+    ractor.respond_to?(:value) ? ractor.value : ractor.take
+  end
+
+  it "reads shareable constants and built-in registries from a Ractor" do
+    result = ractor_value(Ractor.new do
+      [
+        Omnizip::VERSION,
+        Omnizip::AlgorithmRegistry.available,
+        Omnizip::AlgorithmRegistry.get(:deflate).name,
+        Omnizip::ChecksumRegistry.get(:crc32).calculate("hello"),
+        Omnizip::FilterRegistry.get(:delta).name,
+        Omnizip::Metadata::MetadataRegistry.supports?(:zip, :filename),
+        Omnizip::Converter::ConversionRegistry.strategies.length,
+        Omnizip::Profile.list.length,
+      ]
+    end)
+
+    expect(result[0]).to eq(Omnizip::VERSION)
+    expect(result[1]).to include(:deflate, :lzma, :bzip2, :zstandard)
+    expect(result[2]).to eq("Omnizip::Algorithms::Deflate")
+    expect(result[3]).to eq(Omnizip::Checksums::Crc32.calculate("hello"))
+    expect(result[4]).to eq("Omnizip::Filters::Delta")
+    expect(result[5]).to be(true)
+    expect(result[6]).to eq(3)
+    expect(result[7]).to be >= 6
+  end
+
+  it "compresses and decompresses pure-Ruby codecs in a Ractor" do
+    results = ractor_value(Ractor.new do
+      data = "the quick brown fox jumps over the lazy dog. " * 10
+      [
+        Omnizip::Algorithms::Deflate,
+        Omnizip::Algorithms::LZMA,
+        Omnizip::Algorithms::LZMA2,
+        Omnizip::Algorithms::BZip2,
+        Omnizip::Algorithms::Zstandard,
+        Omnizip::Algorithms::Deflate64,
+      ].map do |klass|
+        compressed = klass.compress(data)
+        [klass.name, klass.decompress(compressed) == data]
+      end
+    end)
+
+    results.each do |name, ok|
+      expect(ok).to be(true), "#{name} failed round-trip inside a Ractor"
+    end
+  end
+
+  it "keeps registry mutations local to the Ractor" do
+    first = ractor_value(Ractor.new do
+      Omnizip::AlgorithmRegistry.register(:ractor_only, Omnizip::Algorithms::Deflate)
+      [
+        Omnizip::AlgorithmRegistry.get(:ractor_only).name,
+        Omnizip::AlgorithmRegistry.registered?(:ractor_only),
+      ]
+    end)
+
+    expect(first).to eq(["Omnizip::Algorithms::Deflate", true])
+    expect(Omnizip::AlgorithmRegistry.registered?(:ractor_only)).to be(false)
+    expect(
+      ractor_value(Ractor.new { Omnizip::AlgorithmRegistry.registered?(:ractor_only) }),
+    ).to be(false)
+  end
+
+  it "isolates per-Ractor configuration" do
+    result = ractor_value(Ractor.new do
+      Omnizip::Formats.verbose = true
+      Omnizip::Chunked.configuration.chunk_size = 4242
+      [Omnizip::Formats.verbose, Omnizip::Chunked.configuration.chunk_size]
+    end)
+
+    expect(result).to eq([true, 4242])
+    expect(Omnizip::Formats.verbose).to be(false)
+    expect(Omnizip::Chunked.configuration.chunk_size).not_to eq(4242)
+    expect(ractor_value(Ractor.new { Omnizip::Formats.verbose })).to be(false)
+  end
+
+  it "uses the pure-Ruby backend in a Ractor because FFI bindings are not Ractor-safe" do
+    result = ractor_value(Ractor.new do
+      [
+        Omnizip::Implementations::Rust::Library.instance,
+        Omnizip::Backends.for("deflate", :encode).to_s,
+        Omnizip::Algorithms::Deflate.decompress(
+          Omnizip::Algorithms::Deflate.compress("ractable payload " * 40),
+        ) == "ractable payload " * 40,
+      ]
+    end)
+
+    expect(result[0]).to be_nil
+    expect(result[1]).to eq("Omnizip::Backends::RubyBackend")
+    expect(result[2]).to be(true)
+  end
+
+  it "runs archive convenience operations in a Ractor" do
+    Dir.mktmpdir("omnizip-ractor") do |dir|
+      src = File.join(dir, "a.txt")
+      out = File.join(dir, "a.zip")
+      dst = File.join(dir, "out")
+      File.binwrite(src, "archive payload " * 50)
+
+      ok = ractor_value(Ractor.new(src, out, dst) do |source, archive, target|
+        Omnizip.compress_file(source, archive, format: :zip)
+        Omnizip.extract_archive(archive, target, format: :zip)
+        File.binread(File.join(target, "a.txt")) == File.binread(source)
+      end)
+
+      expect(ok).to be(true)
+    end
+  end
+
+  it "detects formats and resolves extraction/parity helpers in a Ractor" do
+    result = ractor_value(Ractor.new do
+      header = "MSCF\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00"
+      [
+        Omnizip::Formats::FormatDetector.detect_from_io(StringIO.new(header)),
+        Omnizip::Extraction::FileMagic.detect_bytes(header),
+        Omnizip::Extraction::Extractors::Extractor.for_magic_type(:gzip).name,
+        Omnizip::Formats::Huffman::Encoder.build_fixed_codes[:literal][65][:bits],
+        Omnizip::Parity::Galois16.multiply(3, 5),
+      ]
+    end)
+
+    expected = [
+      :cab,
+      :cab,
+      "Omnizip::Extraction::Extractors::GzipExtractor",
+      8,
+      15,
+    ]
+    expect(result).to eq(expected)
+  end
+
+  it "extracts a gzip stream through the nested extractor in a Ractor" do
+    Dir.mktmpdir("omnizip-ractor-gz") do |dir|
+      gz_path = File.join(dir, "a.gz")
+      Zlib::GzipWriter.open(gz_path) { |gz| gz.write("nested payload " * 50) }
+
+      contents = ractor_value(Ractor.new(gz_path) do |path|
+        Dir.mktmpdir("omnizip-ractor-out") do |out|
+          extractor = Omnizip::Extraction::Extractors::Extractor
+            .for_magic_type(:gzip).new(path)
+          extractor.extract(out)
+          Dir.children(out).map { |name| File.binread(File.join(out, name)) }
+        end
+      end)
+
+      expect(contents).to include("nested payload " * 50)
+    end
+  end
+
+  it "loads format specifications (lutaml-model) in a Ractor" do
+    lutaml = Gem::Specification.find_by_name("lutaml").version
+    if lutaml < Gem::Version.new("0.12.29")
+      skip "lutaml-model #{lutaml} predates Ractor support"
+    end
+
+    config_dir = File.expand_path("../../config/formats", __dir__)
+    result = ractor_value(Ractor.new(config_dir) do |dir|
+      spec = Omnizip::Formats::FormatSpecLoader.load("rar5", config_dir: dir)
+      [spec.class.name, spec.format.name]
+    end)
+
+    expect(result).to eq(["Omnizip::Formats::FormatSpecification", "RAR5"])
+  end
+
+  it "instantiates the plugin manager per Ractor" do
+    result = ractor_value(Ractor.new do
+      Omnizip::Formats::PluginManager.instance.class.name
+    end)
+
+    expect(result).to eq("Omnizip::Formats::PluginManager")
+  end
+end

@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "zlib"
+
 require "fileutils"
 
 module Omnizip
@@ -425,7 +427,6 @@ central_directory_offset:)
 
         # Compress using Deflate
         def compress_deflate(data, level)
-          require "zlib"
           rust_level = level.to_i.negative? ? 6 : level.to_i.clamp(0, 9)
           # ZIP uses raw deflate without zlib wrapper
           Backends.compress("deflate", data, rust_level) do

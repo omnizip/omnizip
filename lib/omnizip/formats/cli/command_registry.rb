@@ -16,15 +16,13 @@ module Omnizip
       #   handler = CLI::CommandRegistry.handler_for(:cab)
       #
       class CommandRegistry
-        @handlers = {}
-
         class << self
           # Get the command handler class for a given format
           #
           # @param format [Symbol] The format symbol (e.g., :cab, :chm, :szdd)
           # @return [Class, nil] The handler class or nil if not registered
           def handler_for(format)
-            @handlers[format]
+            handlers[format]
           end
 
           # Register a command handler for a format
@@ -37,14 +35,14 @@ module Omnizip
           # @raise [ArgumentError] if handler_class doesn't implement required interface
           def register_format(format, handler_class)
             validate_handler_interface(handler_class)
-            @handlers[format] = handler_class
+            handlers[format] = handler_class
           end
 
           # Get all registered formats
           #
           # @return [Array<Symbol>] List of registered format symbols
           def registered_formats
-            @handlers.keys
+            handlers.keys
           end
 
           # Check if a format is registered
@@ -52,17 +50,21 @@ module Omnizip
           # @param format [Symbol] The format symbol
           # @return [Boolean] true if the format has a registered handler
           def format_registered?(format)
-            @handlers.key?(format)
+            handlers.key?(format)
           end
 
           # Clear all registered formats (primarily for testing)
           #
           # @return [void]
           def clear
-            @handlers = {}
+            Omnizip::RactorState.write(self, :handlers, {})
           end
 
           private
+
+          def handlers
+            Omnizip::RactorState.memo(self, :handlers) { {} }
+          end
 
           # Validate that a handler class implements the required interface
           #

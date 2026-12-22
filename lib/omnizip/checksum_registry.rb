@@ -30,12 +30,21 @@ module Omnizip
       def available
         super.sort
       end
-    end
-  end
-end
 
-Omnizip::ChecksumRegistry::BUILTIN_CHECKSUMS.each do |name, const_path|
-  Omnizip::ChecksumRegistry.register_lazy(name) do
-    Omnizip::ChecksumRegistry.register(name, Object.const_get(const_path))
+      private
+
+      def builtin_registered?(key)
+        BUILTIN_CHECKSUMS.key?(key)
+      end
+
+      def resolve_builtin(key)
+        const_path = BUILTIN_CHECKSUMS[key]
+        return nil unless const_path
+
+        klass = Object.const_get(const_path)
+        register(key, klass)
+        klass
+      end
+    end
   end
 end

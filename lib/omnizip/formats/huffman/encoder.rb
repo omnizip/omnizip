@@ -54,8 +54,7 @@ module Omnizip
         #
         # @return [Hash] Hash with :literal and :distance code tables
         def self.build_fixed_codes
-          # Memoize fixed codes since they never change
-          @build_fixed_codes ||= begin
+          Omnizip::RactorState.memo(self, :build_fixed_codes) do
             # Fixed literal/length code lengths
             literal_lengths = Array.new(288, 0)
             (0...144).each { |i| literal_lengths[i] = 8 }

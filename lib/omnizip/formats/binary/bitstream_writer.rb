@@ -7,7 +7,7 @@ module Omnizip
       class BitstreamWriter
         # Pre-computed byte constants for fast single-byte writes
         # Avoids repeated array packing for each byte written
-        BYTE_CONSTANTS = Array.new(256) { |i| [i].pack("C") }.freeze
+        BYTE_CONSTANTS = Array.new(256) { |i| [i].pack("C").freeze }.freeze
 
         attr_reader :io_system, :handle, :buffer_size
 

@@ -9,10 +9,10 @@ module Omnizip
       # for RPM package parsing.
       module Constants
         # RPM lead magic bytes
-        LEAD_MAGIC = "\xed\xab\xee\xdb".b
+        LEAD_MAGIC = "\xed\xab\xee\xdb".b.freeze
 
         # RPM header magic bytes (8 bytes)
-        HEADER_MAGIC = "\x8e\xad\xe8\x01\x00\x00\x00\x00".b
+        HEADER_MAGIC = "\x8e\xad\xe8\x01\x00\x00\x00\x00".b.freeze
 
         # Lead structure size (96 bytes)
         LEAD_SIZE = 96

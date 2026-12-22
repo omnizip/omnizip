@@ -69,7 +69,7 @@ module Omnizip
           SIZE = 8
 
           # Windows epoch (January 1, 1601)
-          EPOCH = DateTime.new(1601, 1, 1)
+          EPOCH = DateTime.new(1601, 1, 1).freeze
 
           # @return [DateTime] The timestamp value
           attr_reader :value

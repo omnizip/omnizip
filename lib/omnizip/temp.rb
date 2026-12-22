@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "tmpdir"
+
 module Omnizip
   # Temporary file management with automatic cleanup
   # Provides safe, atomic operations with RAII pattern
@@ -21,10 +23,10 @@ module Omnizip
     end
 
     class << self
-      # Global configuration
+      # Global configuration (per Ractor)
       # @return [Configuration] Current configuration
       def configuration
-        @configuration ||= Configuration.new
+        Omnizip::RactorState.memo(self, :configuration) { Configuration.new }
       end
 
       # Configure temp file operations
@@ -62,7 +64,6 @@ module Omnizip
       # @yield [path] Block called with temp directory path
       # @return [Object] Block return value
       def directory(prefix: nil, &block)
-        require "tmpdir"
         prefix ||= configuration.prefix
 
         Dir.mktmpdir(prefix, configuration.directory, &block)
@@ -84,7 +85,7 @@ module Omnizip
       # Get temp file registry
       # @return [TempFileRegistry] Registry instance
       def registry
-        @registry ||= TempFileRegistry.new
+        Omnizip::RactorState.memo(self, :registry) { TempFileRegistry.new }
       end
 
       # Cleanup all tracked temp files
@@ -95,7 +96,9 @@ module Omnizip
       private
 
       def setup_cleanup_hooks
-        return if @hooks_installed
+        # at_exit and Signal.trap belong to the main Ractor only.
+        return unless Omnizip::RactorState.main?
+        return if Omnizip::RactorState.read(self, :hooks_installed)
 
         # AtExit handler for normal termination
         at_exit { cleanup_all }
@@ -108,7 +111,7 @@ module Omnizip
           end
         end
 
-        @hooks_installed = true
+        Omnizip::RactorState.write(self, :hooks_installed, true)
       end
     end
 

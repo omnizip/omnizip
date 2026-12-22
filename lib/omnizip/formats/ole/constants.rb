@@ -9,7 +9,7 @@ module Omnizip
       # magic bytes, special markers, and format-related values.
       module Constants
         # OLE magic signature (D0CF11E0A1B11AE1)
-        MAGIC = "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".b
+        MAGIC = "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".b.freeze
 
         # Header size in bytes
         HEADER_SIZE = 76
@@ -30,7 +30,7 @@ module Omnizip
         DEFAULT_THRESHOLD = 4096
 
         # Byte order marker for little-endian
-        BYTE_ORDER_LE = "\xfe\xff".b
+        BYTE_ORDER_LE = "\xfe\xff".b.freeze
 
         # Default block sizes
         DEFAULT_BIG_BLOCK_SHIFT   = 9  # 512 bytes
