@@ -278,6 +278,7 @@ version = "0.1.0"
 dependencies = [
  "magnus",
  "omnizip",
+ "rb-sys",
 ]
 
 [[package]]
@@ -302,6 +303,7 @@ version = "0.1.0"
 dependencies = [
  "magnus",
  "omnizip",
+ "rb-sys",
 ]
 
 [[package]]

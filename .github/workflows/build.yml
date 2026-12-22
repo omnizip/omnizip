@@ -33,13 +33,18 @@ jobs:
       fail-fast: false
       max-parallel: 5
       matrix:
-        ruby-version: ["3.3", "3.4", "4.0"]
+        ruby-version: ["3.3", "3.4", "4.0", "4.1"]
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest,
              macos-15-intel, windows-latest, windows-11-arm]
         exclude:
           # Ruby 3.3 is unavailable on the windows-arm runner
           - os: windows-11-arm
             ruby-version: "3.3"
+          # ruby/setup-ruby has no Windows build of 4.1 yet
+          - os: windows-latest
+            ruby-version: "4.1"
+          - os: windows-11-arm
+            ruby-version: "4.1"
         include:
           - { os: windows-11-arm, ruby-version: "3.4" }
           - { os: windows-11-arm, ruby-version: "4.0" }
