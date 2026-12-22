@@ -19,10 +19,10 @@ module Omnizip
       # The current Ractor's state hash (thread-local fallback on Rubies
       # without Ractor-local storage).
       def store
-        if defined?(Ractor) && Ractor.respond_to?(:current) &&
-            Ractor.current.respond_to?(:[])
+        if defined?(Ractor) && Ractor.respond_to?(:current) && # allowed: Ractor API differs across Ruby versions
+            Ractor.current.respond_to?(:[]) # allowed: Ractor#[] exists on 3.3+, Ractor.[] only 3.4+
           Ractor.current[STORE_KEY] ||= {}
-        elsif defined?(Ractor) && Ractor.respond_to?(:[])
+        elsif defined?(Ractor) && Ractor.respond_to?(:[]) # allowed: Ractor.[] exists only from Ruby 3.4
           Ractor[STORE_KEY] ||= {}
         else
           Thread.current[STORE_KEY] ||= {}
@@ -63,7 +63,7 @@ module Omnizip
       # Whether the caller is the main Ractor (single-Ractor Rubies: true).
       def main?
         return true unless defined?(Ractor)
-        return Ractor.main? if Ractor.respond_to?(:main?)
+        return Ractor.main? if Ractor.respond_to?(:main?) # allowed: Ractor.main? exists only from Ruby 3.4
 
         Ractor.current == Ractor.main
       end
@@ -78,7 +78,11 @@ module Omnizip
 
         module_name = Module.instance_method(:name)
         visited = {}.compare_by_identity
-        roots = %w[Omnizip Lutaml Thor].freeze
+        # Only the namespaces a Ractor path needs. Walking all of Lutaml
+        # would autoload optional adapters (e.g. Lutaml::Store::Source::Zip,
+        # which requires rubyzip and reopens the rubyzip-compat Zip::*
+        # classes).
+        roots = ["Omnizip", "Lutaml::Model", "Thor"].freeze
         walk = lambda do |mod|
           next if visited[mod]
 
@@ -107,9 +111,11 @@ module Omnizip
         # lutaml-model and thor are dependencies loaded by the walk; resolve
         # their own autoloads as well (Ruby < 3.4 cannot autoload in a Ractor).
         roots.drop(1).each do |root_name|
-          next unless Object.const_defined?(root_name)
-
-          root_mod = Object.const_get(root_name)
+          root_mod = begin
+            Object.const_get(root_name)
+          rescue NameError
+            next
+          end
           walk.call(root_mod) if root_mod.is_a?(Module)
         end
         nil

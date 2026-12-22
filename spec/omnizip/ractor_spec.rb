@@ -193,4 +193,14 @@ RSpec.describe "Ractor compatibility" do
 
     expect(result).to eq("Omnizip::Formats::PluginManager")
   end
+
+  it "preloads constants without loading the rubyzip gem over the compat namespace" do
+    require "omnizip/rubyzip_compat"
+
+    Omnizip.preload_for_ractor!
+
+    expect(Zip::File).to equal(Omnizip::Zip::File)
+    expect(Zip::Entry).to equal(Omnizip::Zip::Entry)
+    expect(Omnizip::Zip::File.instance_method(:add).arity).to eq(-2)
+  end
 end
