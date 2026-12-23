@@ -48,6 +48,13 @@ module Omnizip
         @running = false
         @result_mutex = Mutex.new
         @work_queue = nil
+        @supervisor_thread = nil
+        # Fractor's Supervisor relies on class-level state and a background
+        # supervisor thread, so it cannot run inside a non-main Ractor.
+        # There the pool processes each work item inline in this Ractor
+        # (threads inside one Ractor share its GVL and add no parallelism).
+        @sequential = !Omnizip::RactorState.main?
+        @pending = []
       end
 
       # Start the worker pool
@@ -55,6 +62,11 @@ module Omnizip
       # @return [void]
       def start
         return if @running
+
+        if @sequential
+          @running = true
+          return
+        end
 
         # Create Fractor supervisor with worker pool configuration
         @supervisor = Fractor::Supervisor.new(
@@ -97,7 +109,13 @@ module Omnizip
       def submit(work)
         raise Omnizip::IOError, "Worker pool not started" unless @running
 
-        if @continuous
+        if @sequential
+          if @continuous
+            process_inline(work)
+          else
+            @pending << work
+          end
+        elsif @continuous
           # In continuous mode, add to work queue
           @work_queue << work
         else
@@ -121,7 +139,12 @@ module Omnizip
         raise Omnizip::IOError, "Can only run in batch mode" if @continuous
         raise Omnizip::IOError, "Worker pool not started" unless @running
 
-        @supervisor.run
+        if @sequential
+          @pending.each { |work| process_inline(work) }
+          @pending.clear
+        else
+          @supervisor.run
+        end
 
         # Collect results
         collect_results
@@ -133,6 +156,12 @@ module Omnizip
       # @return [void]
       def shutdown(timeout: 30)
         return unless @running
+
+        if @sequential
+          @pending.clear
+          @running = false
+          return
+        end
 
         # Stop in BOTH modes: batch worker Ractors otherwise linger
         # in Ractor.receive for the life of the process, burning CPU
@@ -167,7 +196,7 @@ module Omnizip
       #
       # @return [Hash] statistics hash
       def stats
-        return {} unless @supervisor
+        return {} unless @sequential || @supervisor
 
         {
           workers: @num_workers,
@@ -184,6 +213,7 @@ module Omnizip
       # @return [Boolean] true if complete
       def complete?
         return false if @continuous
+        return @pending.empty? if @sequential
         return false unless @supervisor
 
         # In batch mode, check if all work is processed
@@ -192,6 +222,25 @@ module Omnizip
       end
 
       private
+
+      # Run one work item in this Ractor (sequential fallback)
+      #
+      # @param work [Fractor::Work] work item to process
+      # @return [void]
+      def process_inline(work)
+        result = @worker_class.new.process(work)
+        @result_mutex.synchronize do
+          if result.is_a?(Fractor::WorkResult) && result.failure?
+            @errors << result
+          else
+            @results << result
+          end
+        end
+      rescue StandardError => e
+        @result_mutex.synchronize do
+          @errors << Fractor::WorkResult.new(error: e, work: work)
+        end
+      end
 
       # Collect results from supervisor
       #
