@@ -135,12 +135,6 @@ jobs:
             puts "rubocop: #{RuboCop::Version.version}"
           '
 
-      # Temporary: find the hanging example on Windows Ruby 3.4.
-      - name: RSpec documentation (Windows 3.4 diagnostic)
-        if: runner.os == 'Windows' && matrix.ruby-version == '3.4'
-        timeout-minutes: 12
-        run: bundle exec rspec --format documentation
-
       - run: bundle exec rake
 
   smoke-jruby:
