@@ -61,6 +61,18 @@ here.
   interfaces are adapters over primary parsers, never parallel
   implementations.
 
+## Runtime state
+
+- **Context** — `Omnizip::Context` (`Omnizip.context`): the per-Ractor
+  container for all mutable library state — registries, lazy caches,
+  configuration, native probe results, FFI handles. Each Ractor has its
+  own Context (threads within a Ractor share it); a Context is never
+  shared across Ractors. Use it instead of class or module instance
+  variables for any mutable library state.
+- **Global read-only data** — constants, frozen lookup tables and class
+  definitions, shared by every Ractor. A value may cross a Ractor
+  boundary only when it is shareable (frozen).
+
 ## In memory
 
 - **Buffer** — `Omnizip::Buffer`: in-memory archive create/read for

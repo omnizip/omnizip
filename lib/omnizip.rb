@@ -19,7 +19,7 @@
 module Omnizip
   autoload :VERSION, "omnizip/version"
   autoload :Backends, "omnizip/backends"
-  autoload :RactorState, "omnizip/ractor_state"
+  autoload :Context, "omnizip/context"
   autoload :LutamlRactor, "omnizip/lutaml_ractor"
 
   autoload :Error, "omnizip/error"
@@ -160,10 +160,18 @@ end
 Omnizip::Convenience
 
 module Omnizip
+  # The current Ractor's runtime context: where all mutable library
+  # state lives (registries, caches, configuration, native probes).
+  # Global read-only data (constants, frozen tables, classes) is shared
+  # by every Ractor; context is isolated per Ractor.
+  def self.context
+    Context.current
+  end
+
   # Prepare the library for use from non-main Ractors. Ruby 3.3 and
   # earlier cannot autoload constants inside a Ractor, so call this in
   # the main Ractor first on those versions; Ruby 3.4+ needs no warm-up.
   def self.preload_for_ractor!
-    RactorState.preload!
+    Context.preload!
   end
 end

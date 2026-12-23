@@ -62,14 +62,14 @@ module Omnizip
         #
         # @return [Hash<String, FormatSpecification>] All loaded specs
         def all_specs
-          Omnizip::RactorState.memo(self, :all_specs) { {} }
+          Omnizip.context.memo(self, :all_specs) { {} }
         end
 
         # Clear all loaded specifications (primarily for testing)
         #
         # @return [void]
         def clear_specs
-          Omnizip::RactorState.write(self, :all_specs, {})
+          Omnizip.context.write(self, :all_specs, {})
         end
 
         # Check if a format specification is loaded

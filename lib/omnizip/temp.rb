@@ -26,7 +26,7 @@ module Omnizip
       # Global configuration (per Ractor)
       # @return [Configuration] Current configuration
       def configuration
-        Omnizip::RactorState.memo(self, :configuration) { Configuration.new }
+        Omnizip.context.memo(self, :configuration) { Configuration.new }
       end
 
       # Configure temp file operations
@@ -85,7 +85,7 @@ module Omnizip
       # Get temp file registry
       # @return [TempFileRegistry] Registry instance
       def registry
-        Omnizip::RactorState.memo(self, :registry) { TempFileRegistry.new }
+        Omnizip.context.memo(self, :registry) { TempFileRegistry.new }
       end
 
       # Cleanup all tracked temp files
@@ -97,8 +97,8 @@ module Omnizip
 
       def setup_cleanup_hooks
         # at_exit and Signal.trap belong to the main Ractor only.
-        return unless Omnizip::RactorState.main?
-        return if Omnizip::RactorState.read(self, :hooks_installed)
+        return unless Omnizip::Context.main?
+        return if Omnizip.context.read(self, :hooks_installed)
 
         # AtExit handler for normal termination
         at_exit { cleanup_all }
@@ -111,7 +111,7 @@ module Omnizip
           end
         end
 
-        Omnizip::RactorState.write(self, :hooks_installed, true)
+        Omnizip.context.write(self, :hooks_installed, true)
       end
     end
 

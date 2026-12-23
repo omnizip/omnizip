@@ -57,13 +57,13 @@ module Omnizip
           #
           # @return [void]
           def clear
-            Omnizip::RactorState.write(self, :handlers, {})
+            Omnizip.context.write(self, :handlers, {})
           end
 
           private
 
           def handlers
-            Omnizip::RactorState.memo(self, :handlers) { {} }
+            Omnizip.context.memo(self, :handlers) { {} }
           end
 
           # Validate that a handler class implements the required interface

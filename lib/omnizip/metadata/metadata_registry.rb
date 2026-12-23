@@ -57,13 +57,13 @@ module Omnizip
 
         # Reset registry (for testing)
         def reset
-          Omnizip::RactorState.write(self, :registry, {})
+          Omnizip.context.write(self, :registry, {})
         end
 
         private
 
         def registry
-          Omnizip::RactorState.memo(self, :registry) do
+          Omnizip.context.memo(self, :registry) do
             BUILTIN_METADATA.each_with_object({}) do |(format, fields), h|
               h[format] = fields.dup
             end

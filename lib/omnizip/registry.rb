@@ -108,14 +108,14 @@ module Omnizip
         nil
       end
 
-      # Ractor-local storage: each Ractor gets its own registry / lazy
+      # Context storage: each Ractor gets its own registry / lazy
       # trigger map / mutex (threads within a Ractor share them).
       def storage
-        Omnizip::RactorState.memo(self, :storage) { {} }
+        Omnizip.context.memo(self, :storage) { {} }
       end
 
       def lazy_triggers
-        Omnizip::RactorState.memo(self, :lazy_triggers) { {} }
+        Omnizip.context.memo(self, :lazy_triggers) { {} }
       end
 
       def synchronize(&block)
@@ -123,7 +123,7 @@ module Omnizip
       end
 
       def mutex
-        Omnizip::RactorState.memo(self, :mutex) { Mutex.new }
+        Omnizip.context.memo(self, :mutex) { Mutex.new }
       end
     end
   end

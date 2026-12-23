@@ -34,7 +34,7 @@ module Omnizip
           private
 
           def registered_methods
-            Omnizip::RactorState.memo(self, :registered_methods) { {} }
+            Omnizip.context.memo(self, :registered_methods) { {} }
           end
         end
 

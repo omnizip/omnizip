@@ -31,7 +31,7 @@ module Omnizip
       def map(items)
         # A Ractor's threads share its GVL, so a pool inside a non-main
         # Ractor adds no parallelism; run the items inline there.
-        unless Omnizip::RactorState.main?
+        unless Omnizip::Context.main?
           results = []
           errors = []
           items.each do |item|

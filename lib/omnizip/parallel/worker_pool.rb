@@ -53,7 +53,7 @@ module Omnizip
         # supervisor thread, so it cannot run inside a non-main Ractor.
         # There the pool processes each work item inline in this Ractor
         # (threads inside one Ractor share its GVL and add no parallelism).
-        @sequential = !Omnizip::RactorState.main?
+        @sequential = !Omnizip::Context.main?
         @pending = []
       end
 

@@ -27,7 +27,7 @@ module Omnizip
         # Singleton.instance stores a class ivar, which non-main Ractors
         # cannot write. Use per-Ractor storage instead.
         def instance
-          Omnizip::RactorState.memo(self, :instance) { new }
+          Omnizip.context.memo(self, :instance) { new }
         end
       end
 

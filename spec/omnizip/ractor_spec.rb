@@ -217,6 +217,28 @@ RSpec.describe "Ractor compatibility" do
     expect(result).to eq("Omnizip::Formats::PluginManager")
   end
 
+  it "gives each Ractor an isolated Context while sharing global read-only data" do
+    result = ractor_value(Ractor.new(Omnizip.context.object_id) do |main_id|
+      context = Omnizip.context
+      context.write(Omnizip::Context, :isolation_probe, :ractor)
+      [
+        context.class.name,
+        context.object_id == main_id,
+        Ractor.shareable?(context),
+        Omnizip::Context.main?,
+        context.read(Omnizip::Context, :isolation_probe),
+        Omnizip::Context.current.equal?(context),
+        Ractor.shareable?(Omnizip::Checksums::Crc32::TABLE),
+        Omnizip::Parity::Galois16.log(1),
+      ]
+    end)
+
+    expect(result).to eq(
+      ["Omnizip::Context", false, false, false, :ractor, true, true, 0],
+    )
+    expect(Omnizip.context.read(Omnizip::Context, :isolation_probe)).to be_nil
+  end
+
   it "runs the worker and thread pools inline in a Ractor" do
     result = ractor_value(Ractor.new do
       pool = Omnizip::Parallel::WorkerPool.new(
