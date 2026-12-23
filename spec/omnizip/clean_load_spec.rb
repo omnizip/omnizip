@@ -42,7 +42,11 @@ RSpec.describe "omnizip after a bare require" do
   CleanLoadCases::ENTRY_POINTS.each do |description, body|
     it description do
       script = %(require "omnizip"\n#{body}\n)
+      # leptris prints an optional native-layer fallback warning on Rubies
+      # without a native bundle (4.1 so far); keep the probe's output to
+      # omnizip's own load behavior.
       output = IO.popen(
+        { "LEPTRIS_NO_NATIVE" => "1" },
         [RbConfig.ruby, "-I", CleanLoadCases::LIB, "-e", script],
         err: %i[child out],
         &:read

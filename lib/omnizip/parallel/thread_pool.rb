@@ -29,6 +29,21 @@ module Omnizip
       # @yieldparam item [Object] one work item
       # @return [Array<Array, Array>]
       def map(items)
+        # A Ractor's threads share its GVL, so a pool inside a non-main
+        # Ractor adds no parallelism; run the items inline there.
+        unless Omnizip::RactorState.main?
+          results = []
+          errors = []
+          items.each do |item|
+            results << yield(item)
+            errors << nil
+          rescue StandardError => e
+            results << nil
+            errors << e
+          end
+          return [results, errors]
+        end
+
         results = Array.new(items.size)
         errors = Array.new(items.size)
         queue = Queue.new

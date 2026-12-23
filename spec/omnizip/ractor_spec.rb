@@ -1,14 +1,29 @@
 # frozen_string_literal: true
 
 require "spec_helper"
+require "fractor"
+require "omnizip/parallel"
 require "stringio"
 require "tmpdir"
 require "zlib"
+
+# Trivial shareable worker used to exercise the pools inside a Ractor.
+class RactorSpecDoublingWorker < Fractor::Worker
+  def process(work)
+    Fractor::WorkResult.new(result: work.input[:value] * 2, work: work)
+  end
+end
 
 RSpec.describe "Ractor compatibility" do
   before do
     unless defined?(Ractor) && Ractor.respond_to?(:new)
       skip "Ractor is not available on #{RUBY_ENGINE}"
+    end
+
+    # Ruby 3.4's Windows Ractor runtime deadlocks under the full suite
+    # (the same examples pass standalone); re-enable when Ruby fixes it.
+    if Gem.win_platform? && RUBY_VERSION.start_with?("3.4.")
+      skip "Ruby 3.4 Windows Ractor runtime is unstable under the full suite"
     end
   end
 
@@ -89,13 +104,21 @@ RSpec.describe "Ractor compatibility" do
     result = ractor_value(Ractor.new do
       Omnizip::Formats.verbose = true
       Omnizip::Chunked.configuration.chunk_size = 4242
-      [Omnizip::Formats.verbose, Omnizip::Chunked.configuration.chunk_size]
+      Omnizip::Progress.configuration.default_reporter = :silent
+      [
+        Omnizip::Formats.verbose,
+        Omnizip::Chunked.configuration.chunk_size,
+        Omnizip::Progress.configuration.default_reporter,
+      ]
     end)
 
-    expect(result).to eq([true, 4242])
+    expect(result).to eq([true, 4242, :silent])
     expect(Omnizip::Formats.verbose).to be(false)
     expect(Omnizip::Chunked.configuration.chunk_size).not_to eq(4242)
-    expect(ractor_value(Ractor.new { Omnizip::Formats.verbose })).to be(false)
+    expect(Omnizip::Progress.configuration.default_reporter).to eq(:auto)
+    expect(
+      ractor_value(Ractor.new { Omnizip::Formats.verbose }),
+    ).to be(false)
   end
 
   it "uses the pure-Ruby backend in a Ractor because FFI bindings are not Ractor-safe" do
@@ -192,6 +215,44 @@ RSpec.describe "Ractor compatibility" do
     end)
 
     expect(result).to eq("Omnizip::Formats::PluginManager")
+  end
+
+  it "runs the worker and thread pools inline in a Ractor" do
+    result = ractor_value(Ractor.new do
+      pool = Omnizip::Parallel::WorkerPool.new(
+        worker_class: RactorSpecDoublingWorker,
+        num_workers: 2,
+      )
+      pool.start
+      pool.submit_batch([1, 2, 3].map { |n| Fractor::Work.new({ value: n }) })
+      pool.run
+      worker_values = pool.successful_results.map(&:result).sort
+      pool.shutdown
+
+      thread_results, thread_errors = Omnizip::Parallel::ThreadPool.new(size: 2)
+        .map([1, 2, 3]) { |n| n * 3 }
+
+      [worker_values, thread_results, thread_errors]
+    end)
+
+    expect(result).to eq([[2, 4, 6], [3, 6, 9], [nil, nil, nil]])
+  end
+
+  it "reads pure lookup tables and OLE dirents in a Ractor" do
+    result = ractor_value(Ractor.new do
+      dirent = Omnizip::Formats::Ole::Dirent.create(nil, type: :file, name: "a.txt")
+      [
+        Ractor.shareable?(Omnizip::Checksums::Crc32::TABLE),
+        Ractor.shareable?(Omnizip::Checksums::Crc64::TABLE),
+        Omnizip::Checksums::Crc32.calculate("abc"),
+        dirent.name,
+        dirent.children,
+      ]
+    end)
+
+    expect(result).to eq(
+      [true, true, Omnizip::Checksums::Crc32.calculate("abc"), "a.txt", []],
+    )
   end
 
   it "preloads constants without loading the rubyzip gem over the compat namespace" do
