@@ -31,7 +31,7 @@ module Omnizip
         # Ractor; reset drops them for this Ractor only.
         # @return [Array<Class>] List of strategy classes
         def strategies
-          Omnizip::RactorState.memo(self, :strategies) do
+          Omnizip.context.memo(self, :strategies) do
             BUILTIN_STRATEGY_NAMES.map { |name| Converter.const_get(name) }
           end
         end
@@ -46,7 +46,7 @@ module Omnizip
 
         # Reset registry (for testing)
         def reset
-          Omnizip::RactorState.write(self, :strategies, [])
+          Omnizip.context.write(self, :strategies, [])
         end
       end
     end

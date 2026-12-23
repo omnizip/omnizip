@@ -24,7 +24,7 @@ module Omnizip
       #
       # @return [ProfileRegistry] The global registry
       def registry
-        Omnizip::RactorState.memo(self, :registry) do
+        Omnizip.context.memo(self, :registry) do
           ProfileRegistry.new.tap do |reg|
             register_built_in_profiles(reg)
           end
@@ -170,7 +170,7 @@ module Omnizip
       #
       # @return [ProfileDetector] The detector instance
       def detector
-        Omnizip::RactorState.memo(self, :detector) do
+        Omnizip.context.memo(self, :detector) do
           ProfileDetector.new(registry)
         end
       end
@@ -179,8 +179,8 @@ module Omnizip
       #
       # @return [void]
       def reset!
-        Omnizip::RactorState.delete(self, :registry)
-        Omnizip::RactorState.delete(self, :detector)
+        Omnizip.context.delete(self, :registry)
+        Omnizip.context.delete(self, :detector)
       end
 
       private

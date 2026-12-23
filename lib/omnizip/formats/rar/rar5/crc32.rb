@@ -10,7 +10,7 @@ module Omnizip
 
           # Generate CRC32 lookup table (per Ractor)
           def self.generate_table
-            Omnizip::RactorState.memo(self, :generate_table) do
+            Omnizip.context.memo(self, :generate_table) do
               (0..255).map do |i|
                 crc = i
                 8.times do

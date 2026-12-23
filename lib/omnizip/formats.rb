@@ -116,29 +116,29 @@ module Omnizip
 
     class << self
       def verbose
-        Omnizip::RactorState.memo(self, :verbose) { false }
+        Omnizip.context.memo(self, :verbose) { false }
       end
 
       def verbose=(value)
-        Omnizip::RactorState.write(self, :verbose, value)
+        Omnizip.context.write(self, :verbose, value)
       end
 
       def default_buffer_size
-        Omnizip::RactorState.memo(self, :default_buffer_size) { 65_536 }
+        Omnizip.context.memo(self, :default_buffer_size) { 65_536 }
       end
 
       def default_buffer_size=(value)
-        Omnizip::RactorState.write(self, :default_buffer_size, value)
+        Omnizip.context.write(self, :default_buffer_size, value)
       end
 
       def algorithm_factory
-        Omnizip::RactorState.memo(self, :algorithm_factory) do
+        Omnizip.context.memo(self, :algorithm_factory) do
           AlgorithmFactory.new
         end
       end
 
       def algorithm_factory=(factory)
-        Omnizip::RactorState.write(self, :algorithm_factory, factory)
+        Omnizip.context.write(self, :algorithm_factory, factory)
       end
 
       def plugin_manager

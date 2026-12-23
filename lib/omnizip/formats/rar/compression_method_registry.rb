@@ -78,7 +78,7 @@ module Omnizip
           #
           # @return [void]
           def clear
-            Omnizip::RactorState.write(self, :methods, {})
+            Omnizip.context.write(self, :methods, {})
           end
 
           # Get a compression method for a RAR version and level
@@ -97,7 +97,7 @@ module Omnizip
           #
           # @return [Hash] The methods hash
           def methods
-            Omnizip::RactorState.memo(self, :methods) { {} }
+            Omnizip.context.memo(self, :methods) { {} }
           end
         end
       end

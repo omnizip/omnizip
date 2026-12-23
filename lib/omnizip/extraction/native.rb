@@ -19,9 +19,9 @@ module Omnizip
         # runtime, exactly as the build-time gate skips the extension.
         def available?
           return false if ENV["OMNIZIP_NESTED_PURE_RUBY"] == "1"
-          return false unless Omnizip::RactorState.main?
+          return false unless Omnizip::Context.main?
 
-          Omnizip::RactorState.memo(self, :available) { probe }
+          Omnizip.context.memo(self, :available) { probe }
         end
 
         # Whether the loaded engine exposes the recursive walker. Older

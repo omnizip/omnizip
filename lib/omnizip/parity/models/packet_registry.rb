@@ -84,13 +84,13 @@ module Omnizip
 
           # Clear all registrations (primarily for testing)
           def clear!
-            Omnizip::RactorState.write(self, :registry, {})
+            Omnizip.context.write(self, :registry, {})
           end
 
           private
 
           def registry
-            Omnizip::RactorState.memo(self, :registry) do
+            Omnizip.context.memo(self, :registry) do
               {
                 MainPacket::PACKET_TYPE => MainPacket,
                 FileDescriptionPacket::PACKET_TYPE => FileDescriptionPacket,

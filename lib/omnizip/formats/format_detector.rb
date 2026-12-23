@@ -112,7 +112,7 @@ module Omnizip
         private
 
         def registered_parsers
-          Omnizip::RactorState.memo(self, :registered_parsers) { {} }
+          Omnizip.context.memo(self, :registered_parsers) { {} }
         end
 
         def builtin_parser(format)

@@ -33,10 +33,10 @@ module Omnizip
     # only patch the legacy shape.
     unless Lutaml::Model::Config.const_defined?(:CONFIG_SLOT)
       module ConfigRactorLocal
-        SLOT = :__omnizip_lutaml_config__
-
         def instance
-          Ractor.current[SLOT] ||= Lutaml::Model::Configuration.new
+          Omnizip.context.memo(self, :configuration) do
+            Lutaml::Model::Configuration.new
+          end
         end
       end
 

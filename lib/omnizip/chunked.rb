@@ -23,7 +23,7 @@ module Omnizip
     class << self
       # Global configuration (per Ractor)
       def configuration
-        Omnizip::RactorState.memo(self, :configuration) { Configuration.new }
+        Omnizip.context.memo(self, :configuration) { Configuration.new }
       end
 
       # Configure chunked operations

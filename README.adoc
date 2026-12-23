@@ -111,10 +111,17 @@ repair. See the guides below.
 
 === Ractors
 
-Registries, lazy caches and configuration are per-Ractor; inside a Ractor
-use the pure-Ruby codec tier (the Fiddle and ffi bindings are not
-Ractor-safe, so the Rust FFI tier is main-Ractor only). On Ruby 3.3 and
-earlier, resolve autoloads in the main Ractor before spawning:
+Runtime data falls into two categories. Global read-only data —
+constants, frozen lookup tables and class definitions — is shared by
+every Ractor. Every piece of mutable state — registries, lazy caches,
+configuration, native probe results, FFI handles — lives on the current
+Ractor's `Omnizip::Context` (`Omnizip.context`). Contexts are per-Ractor
+and never shared across Ractors; a value crosses a Ractor boundary only
+when it is itself shareable (for example a frozen constant).
+
+Inside a Ractor use the pure-Ruby codec tier (the Fiddle and ffi bindings
+are not Ractor-safe, so the Rust FFI tier is main-Ractor only). On Ruby
+3.3 and earlier, resolve autoloads in the main Ractor before spawning:
 
 [source,ruby]
 ----

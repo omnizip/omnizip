@@ -45,7 +45,7 @@ module Omnizip
           # is a stable condition, not something to re-attempt per call.
           # Fiddle handles are Ractor-local, so the cache is too.
           def instance
-            Omnizip::RactorState.memo(self, :instance) { open }
+            Omnizip.context.memo(self, :instance) { open }
           end
 
           def available?
@@ -80,7 +80,7 @@ module Omnizip
           # specs exercising fallback/absence paths need a clean
           # slate; production never calls this).
           def forget!
-            Omnizip::RactorState.delete(self, :instance)
+            Omnizip.context.delete(self, :instance)
             nil
           end
 
@@ -133,7 +133,7 @@ module Omnizip
           def open
             # Fiddle and the ffi gem are not Ractor-safe. Non-main
             # Ractors stay on the pure-Ruby tier.
-            return nil unless Omnizip::RactorState.main?
+            return nil unless Omnizip::Context.main?
 
             path = resolve_path
             return nil if path.nil?

@@ -4,19 +4,20 @@ require "spec_helper"
 require "omnizip/parity/galois16"
 
 RSpec.describe Omnizip::Parity::Galois16 do
-  describe ".build_tables" do
-    it "builds log and antilog tables" do
-      # Tables should be built automatically during class load
-      expect(described_class.instance_variable_get(:@log_table)).not_to be_nil
-      expect(described_class.instance_variable_get(:@antilog_table)).not_to be_nil
+  describe "lookup tables" do
+    it "builds log and antilog tables at load" do
+      expect(described_class::LOG_TABLE).not_to be_nil
+      expect(described_class::ANTILOG_TABLE).not_to be_nil
     end
 
     it "has correct table sizes" do
-      log_table = described_class.instance_variable_get(:@log_table)
-      antilog_table = described_class.instance_variable_get(:@antilog_table)
+      expect(described_class::LOG_TABLE.size).to eq(65536)
+      expect(described_class::ANTILOG_TABLE.size).to eq(65536)
+    end
 
-      expect(log_table.size).to eq(65536)
-      expect(antilog_table.size).to eq(65536)
+    it "freezes the tables as global read-only data" do
+      expect(described_class::LOG_TABLE).to be_frozen
+      expect(described_class::ANTILOG_TABLE).to be_frozen
     end
 
     it "maintains log/antilog inverse relationship" do

@@ -34,13 +34,13 @@ module Omnizip
     class << self
       # Global configuration (per Ractor)
       def config
-        Omnizip::RactorState.memo(self, :config) do
+        Omnizip.context.memo(self, :config) do
           Omnizip::Models::ParallelOptions.new
         end
       end
 
       def config=(value)
-        Omnizip::RactorState.write(self, :config, value)
+        Omnizip.context.write(self, :config, value)
       end
 
       # Configure parallel processing globally
@@ -124,7 +124,7 @@ module Omnizip
       #
       # @return [Omnizip::Models::ParallelOptions] configuration
       def default_config
-        Omnizip::RactorState.memo(self, :default_config) do
+        Omnizip.context.memo(self, :default_config) do
           Omnizip::Models::ParallelOptions.new
         end
       end
@@ -133,8 +133,8 @@ module Omnizip
       #
       # @return [void]
       def reset_config
-        Omnizip::RactorState.write(self, :config,
-                                   Omnizip::Models::ParallelOptions.new)
+        Omnizip.context.write(self, :config,
+                              Omnizip::Models::ParallelOptions.new)
       end
 
       private
@@ -159,8 +159,8 @@ module Omnizip
 
     # Initialize default configuration
     def self.setup_default_config
-      Omnizip::RactorState.write(self, :config,
-                                 Omnizip::Models::ParallelOptions.new)
+      Omnizip.context.write(self, :config,
+                            Omnizip::Models::ParallelOptions.new)
     end
 
     setup_default_config

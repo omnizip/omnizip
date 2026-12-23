@@ -13,46 +13,39 @@ module Omnizip
       FIELD_SIZE = 1 << BITS # 65536
       LIMIT = FIELD_SIZE - 1 # 65535
 
-      # Lookup tables for efficient operations
-      @log_table = nil
-      @antilog_table = nil
+      # Frozen lookup tables shared by every Ractor (global read-only data).
+      def self.build_tables
+        log_table = Array.new(FIELD_SIZE)
+        antilog_table = Array.new(FIELD_SIZE)
 
-      class << self
-        # Build log and antilog tables
-        # This is called once when the class is loaded
-        def build_tables
-          return if @log_table && @antilog_table
+        b = 1
+        LIMIT.times do |l|
+          log_table[b] = l
+          antilog_table[l] = b
 
-          @log_table = Array.new(FIELD_SIZE)
-          @antilog_table = Array.new(FIELD_SIZE)
-
-          b = 1
-          LIMIT.times do |l|
-            @log_table[b] = l
-            @antilog_table[l] = b
-
-            b <<= 1
-            b ^= GENERATOR if b.anybits?(FIELD_SIZE)
-          end
-
-          # Special cases for zero
-          @log_table[0] = LIMIT
-          @antilog_table[LIMIT] = 0
-
-          # Frozen integer arrays are shareable; non-main Ractors read
-          # these tables directly without copying.
-          @log_table.freeze
-          @antilog_table.freeze
+          b <<= 1
+          b ^= GENERATOR if b.anybits?(FIELD_SIZE)
         end
 
+        # Special cases for zero
+        log_table[0] = LIMIT
+        antilog_table[LIMIT] = 0
+
+        [log_table.freeze, antilog_table.freeze]
+      end
+      private_class_method :build_tables
+
+      LOG_TABLE, ANTILOG_TABLE = build_tables
+
+      class << self
         # Get log value (discrete logarithm)
         def log(value)
-          @log_table[value & 0xFFFF]
+          LOG_TABLE[value & 0xFFFF]
         end
 
         # Get antilog value (inverse of log)
         def antilog(value)
-          @antilog_table[value % FIELD_SIZE]
+          ANTILOG_TABLE[value % FIELD_SIZE]
         end
 
         # Addition in GF(2^16) - same as subtraction (XOR)
@@ -70,9 +63,9 @@ module Omnizip
 
           return 0 if a.zero? || b.zero?
 
-          sum = @log_table[a] + @log_table[b]
+          sum = LOG_TABLE[a] + LOG_TABLE[b]
           sum -= LIMIT if sum >= LIMIT
-          @antilog_table[sum]
+          ANTILOG_TABLE[sum]
         end
 
         # Division in GF(2^16)
@@ -83,9 +76,9 @@ module Omnizip
           return 0 if a.zero?
           raise ArgumentError, "Division by zero in GF(2^16)" if b.zero?
 
-          diff = @log_table[a] - @log_table[b]
+          diff = LOG_TABLE[a] - LOG_TABLE[b]
           diff += LIMIT if diff.negative?
-          @antilog_table[diff]
+          ANTILOG_TABLE[diff]
         end
 
         # Power in GF(2^16): compute a^n
@@ -95,14 +88,14 @@ module Omnizip
           return 1 if n.zero?
           return 0 if a.zero?
 
-          product = @log_table[a] * n
+          product = LOG_TABLE[a] * n
 
           # Reduce modulo LIMIT using the identity:
           # product mod LIMIT = (product >> BITS) + (product & LIMIT)
           product = (product >> BITS) + (product & LIMIT)
           product -= LIMIT if product >= LIMIT
 
-          @antilog_table[product]
+          ANTILOG_TABLE[product]
         end
 
         # Compute GCD using Euclidean algorithm
@@ -136,15 +129,12 @@ module Omnizip
             end
 
             # Convert log to actual value
-            bases << @antilog_table[logbase]
+            bases << ANTILOG_TABLE[logbase]
           end
 
           bases
         end
       end
-
-      # Build tables when class is loaded
-      build_tables
     end
   end
 end

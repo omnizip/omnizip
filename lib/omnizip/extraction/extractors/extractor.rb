@@ -25,10 +25,10 @@ module Omnizip
               const_set(:HANDLED_MAGIC_TYPES, types)
             end
 
-            store = Omnizip::RactorState.read(Extractor, :registry)
+            store = Omnizip.context.read(Extractor, :registry)
             unless store
               store = {}
-              Omnizip::RactorState.write(Extractor, :registry, store)
+              Omnizip.context.write(Extractor, :registry, store)
             end
             types.each { |type| store[type] = self }
           end
@@ -55,11 +55,11 @@ module Omnizip
           # The full type → class registry for this Ractor. Exposed for
           # introspection (specs, debugging). Not for mutation.
           def registry
-            store = Omnizip::RactorState.read(Extractor, :registry)
+            store = Omnizip.context.read(Extractor, :registry)
             return store if store
 
             store = {}
-            Omnizip::RactorState.write(Extractor, :registry, store)
+            Omnizip.context.write(Extractor, :registry, store)
             eager_load_subclasses!
             Extractors.constants.each do |name|
               klass = Extractors.const_get(name)

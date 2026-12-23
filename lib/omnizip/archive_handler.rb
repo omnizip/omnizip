@@ -61,7 +61,7 @@ module Omnizip
       private
 
       def handlers
-        Omnizip::RactorState.memo(self, :handlers) { {} }
+        Omnizip.context.memo(self, :handlers) { {} }
       end
 
       def resolve_builtin(format)
