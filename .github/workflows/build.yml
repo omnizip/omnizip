@@ -138,8 +138,8 @@ jobs:
       # Temporary: find the hanging example on Windows Ruby 3.4.
       - name: RSpec documentation (Windows 3.4 diagnostic)
         if: runner.os == 'Windows' && matrix.ruby-version == '3.4'
-        timeout-minutes: 6
-        run: bundle exec rspec spec/omnizip/ractor_spec.rb --format documentation --order defined
+        timeout-minutes: 12
+        run: bundle exec rspec --format documentation
 
       - run: bundle exec rake
 

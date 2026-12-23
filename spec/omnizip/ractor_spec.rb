@@ -6,6 +6,11 @@ require "tmpdir"
 require "zlib"
 
 RSpec.describe "Ractor compatibility" do
+  before do |example|
+    $stdout.sync = true
+    $stdout.puts "RACTOR EXAMPLE START: #{example.description}"
+  end
+
   before do
     unless defined?(Ractor) && Ractor.respond_to?(:new)
       skip "Ractor is not available on #{RUBY_ENGINE}"
