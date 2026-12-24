@@ -19,7 +19,6 @@ module Omnizip
     # Nested classes - autoloaded
     autoload :Galois16, "omnizip/parity/galois16"
     autoload :Par2cmdlineAlgorithm, "omnizip/parity/par2cmdline_algorithm"
-    autoload :Par2cmdlineCoefficients, "omnizip/parity/par2cmdline_coefficients"
     autoload :ReedSolomonMatrix, "omnizip/parity/reed_solomon_matrix"
     autoload :ReedSolomonEncoder, "omnizip/parity/reed_solomon_encoder"
     autoload :ReedSolomonDecoder, "omnizip/parity/reed_solomon_decoder"

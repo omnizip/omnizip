@@ -44,11 +44,14 @@ module Omnizip
               "Registered: #{handlers.keys.join(', ')}"
       end
 
-      # List of registered format names.
+      # Supported format names: the built-in routes (resolved lazily by
+      # +for+, so they are listed before their handler is ever loaded)
+      # plus any handler registered in this Ractor's Context. Identical
+      # in every Ractor.
       #
       # @return [Array<Symbol>]
       def available
-        handlers.keys
+        (LAZY_LOAD_CONSTANTS.keys + handlers.keys).uniq
       end
 
       # Remove a handler (primarily for testing).

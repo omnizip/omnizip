@@ -37,12 +37,12 @@ module Omnizip
       # IMPORTANT: LZMA2 format limits uncompressed chunk size to 65536 bytes
       # due to 2-byte size encoding. This manager enforces that limit.
       class ChunkManager
-        include Constants
+        include LZMA2Const
 
         attr_reader :chunk_size
 
         # Maximum bytes per chunk (LZMA2 spec limit)
-        MAX_CHUNK_BYTES = UNCOMPRESSED_SIZE_MAX + 1 # 65536 bytes
+        MAX_CHUNK_BYTES = LZMA2Const::CHUNK_MAX # 65536 bytes
 
         # Chunk data model
         #

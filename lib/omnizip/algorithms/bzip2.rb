@@ -44,9 +44,6 @@ module Omnizip
       autoload :Rle, "omnizip/algorithms/bzip2/rle"
       autoload :Bz2, "omnizip/algorithms/bzip2/bz2"
 
-      # Cross-namespace dependencies - autoloaded
-      autoload :Crc32, "omnizip/checksums/crc32"
-
       # Get algorithm metadata
       #
       # @return [AlgorithmMetadata] Algorithm information

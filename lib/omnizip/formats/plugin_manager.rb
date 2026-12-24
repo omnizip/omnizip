@@ -59,6 +59,12 @@ module Omnizip
       # 'omnizip/formats/plugins/**/*.rb'. Discovered plugins are added to the
       # registry in :discovered state.
       #
+      # The file list is the same for every Ractor in the process, so it is
+      # found once on the main Ractor (RubyGems keeps unshareable state and
+      # raises from a non-main Ractor) and published as read-only content
+      # through Omnizip::Context. A non-main Ractor without a snapshot has
+      # nothing to discover: call Omnizip.preload_for_ractor! first.
+      #
       # @return [Array<String>] List of discovered plugin names
       #
       # @example Discover plugins
@@ -66,8 +72,6 @@ module Omnizip
       #   #=> ["plugin1", "plugin2"]
       def discover_plugins
         @mutex.synchronize do
-          plugin_files = Gem.find_files("omnizip/formats/plugins/**/*.rb")
-
           plugin_files.each do |file|
             load_plugin_file(file)
           rescue StandardError => e
@@ -341,6 +345,24 @@ module Omnizip
       end
 
       private
+
+      PLUGIN_FILE_GLOB = "omnizip/formats/plugins/**/*.rb"
+      private_constant :PLUGIN_FILE_GLOB
+
+      # The process-wide plugin file list (see #discover_plugins).
+      def plugin_files
+        snapshot = Omnizip::Context.shared(:plugin_files)
+        return snapshot if snapshot
+        return [] unless Omnizip::Context.main?
+
+        files = begin
+          Gem.find_files(PLUGIN_FILE_GLOB)
+        rescue StandardError => e
+          warn "Failed to discover plugins: #{e.message}"
+          []
+        end
+        Omnizip::Context.share!(:plugin_files, files)
+      end
 
       # Load configuration from ~/.microsoft/plugins.yml
       #

@@ -43,9 +43,6 @@ module Omnizip
     autoload :ProgressBar, "omnizip/progress/progress_bar"
     autoload :ConsoleReporter, "omnizip/progress/console_reporter"
 
-    # Cross-namespace dependencies - autoloaded
-    autoload :Eta, "omnizip/eta"
-
     # Track an operation's progress
     #
     # @param total_files [Integer] Total number of files to process

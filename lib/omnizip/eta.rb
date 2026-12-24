@@ -26,9 +26,6 @@ module Omnizip
              "omnizip/eta/exponential_smoothing_estimator"
     autoload :MovingAverageEstimator, "omnizip/eta/moving_average_estimator"
 
-    # Cross-namespace dependencies - autoloaded
-    autoload :EtaResult, "omnizip/models/eta_result"
-
     # Create a new time estimator
     #
     # @param strategy [Symbol] Estimation strategy (:exponential_smoothing, :moving_average)
