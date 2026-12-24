@@ -25,6 +25,7 @@ module Omnizip
   autoload :Error, "omnizip/error"
   autoload :CompressionError, "omnizip/error"
   autoload :DecompressionError, "omnizip/error"
+  autoload :RustBackendRequiredError, "omnizip/error"
   autoload :AlgorithmNotFoundError, "omnizip/error"
   autoload :UnknownAlgorithmError, "omnizip/error"
   autoload :UnknownChecksumError, "omnizip/error"
@@ -67,6 +68,7 @@ module Omnizip
   autoload :Converter, "omnizip/converter"
   autoload :LinkHandler, "omnizip/link_handler"
   autoload :Parity, "omnizip/parity"
+  autoload :Parallel, "omnizip/parallel"
   autoload :Platform, "omnizip/platform"
   autoload :Profiler, "omnizip/profiler"
   autoload :Commands, "omnizip/commands"
@@ -170,8 +172,12 @@ module Omnizip
 
   # Prepare the library for use from non-main Ractors. Ruby 3.3 and
   # earlier cannot autoload constants inside a Ractor, so call this in
-  # the main Ractor first on those versions; Ruby 3.4+ needs no warm-up.
+  # the main Ractor first on those versions; Ruby 3.4+ needs no warm-up
+  # except for plugins: format plugins are discovered and loaded here,
+  # because RubyGems lookup and file loading are main-Ractor-only.
   def self.preload_for_ractor!
     Context.preload!
+    Formats::PluginManager.instance.discover_plugins
+    nil
   end
 end

@@ -76,10 +76,6 @@ module Omnizip
       autoload :Encoder, "omnizip/algorithms/ppmd8/encoder"
       autoload :Decoder, "omnizip/algorithms/ppmd8/decoder"
 
-      # Cross-namespace dependencies - autoloaded
-      autoload :RangeDecoder, "omnizip/algorithms/lzma/range_decoder"
-      autoload :RangeEncoder, "omnizip/algorithms/lzma/range_encoder"
-
       include Constants
 
       # Algorithm metadata

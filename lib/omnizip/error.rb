@@ -12,6 +12,14 @@ module Omnizip
   class DecompressionError < Error
   end
 
+  # Raised when an operation exists only in the Rust engine (the
+  # platform gems' cdylib) and the current Ractor has no access to it —
+  # a non-main Ractor, OMNIZIP_NO_RUST=1, or the plain `ruby` gem
+  # without the engine. NotImplemented rather than a StandardError so
+  # generic rescues do not swallow it.
+  class RustBackendRequiredError < NotImplementedError
+  end
+
   class AlgorithmNotFoundError < Error
   end
 

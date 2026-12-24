@@ -43,15 +43,6 @@ module Omnizip
       # Add autoload for Models namespace itself
       autoload :Models, "omnizip/formats/seven_zip/models"
 
-      # Cross-namespace dependencies - autoloaded
-      autoload :Crc32, "omnizip/checksums/crc32"
-      autoload :LZMA2, "omnizip/algorithms/lzma2"
-      autoload :AlgorithmRegistry, "omnizip/algorithm_registry"
-      autoload :FilterRegistry, "omnizip/filter_registry"
-      autoload :FilterPipeline, "omnizip/filter_pipeline"
-      autoload :Bcj2Decoder, "omnizip/filters/bcj2/decoder"
-      autoload :Bcj2StreamData, "omnizip/filters/bcj2/stream_data"
-
       # Create a new .7z archive
       #
       # @param path [String] Output path

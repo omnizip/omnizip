@@ -44,6 +44,39 @@ module Omnizip
         Ractor.current == Ractor.main
       end
 
+      # Global read-only content computed at runtime: deep-freezes +value+
+      # under +key+ so every Ractor can read it. Written on the main
+      # Ractor only (a non-main Ractor cannot publish to the others).
+      def share!(key, value)
+        unless main?
+          raise Ractor::IsolationError,
+                "Context.share! must be called on the main Ractor"
+        end
+
+        table = shared_table.dup
+        table[key] = shareable(value)
+        @shared_table = shareable(table)
+        value
+      end
+
+      # The value published under +key+ by the main Ractor, or nil.
+      def shared(key)
+        shared_table[key]
+      end
+
+      # Drop the content published under +key+ (main Ractor only).
+      def unshare!(key)
+        unless main?
+          raise Ractor::IsolationError,
+                "Context.unshare! must be called on the main Ractor"
+        end
+
+        table = shared_table.dup
+        table.delete(key)
+        @shared_table = shareable(table)
+        nil
+      end
+
       # Resolve lazily autoloaded constants under Omnizip and the
       # dependency namespaces a Ractor path needs in the main Ractor.
       # Ruby < 3.4 forbids autoload from a non-main Ractor ("require by
@@ -64,6 +97,11 @@ module Omnizip
           next if visited[mod]
 
           visited[mod] = true
+          own = begin
+            module_name.bind_call(mod).start_with?("Omnizip")
+          rescue StandardError
+            false
+          end
           mod.constants(false).each do |name|
             begin
               value = if mod.autoload?(name)
@@ -71,7 +109,18 @@ module Omnizip
                       else
                         mod.const_get(name, false)
                       end
-            rescue LoadError, StandardError, NotImplementedError
+            rescue LoadError, NotImplementedError
+              next
+            rescue NameError => e
+              # The file loaded but did not define the constant it is
+              # registered under: a stale autoload entry in our own
+              # namespaces. Left alone it resurfaces as a NameError inside
+              # a worker Ractor that cannot load anything, so fail here,
+              # on the main Ractor. Dependencies are skipped, not audited.
+              raise if own && e.name == name && (e.receiver.nil? || e.receiver.equal?(mod))
+
+              next
+            rescue StandardError
               next
             end
             next unless value.is_a?(Module)
@@ -99,6 +148,23 @@ module Omnizip
       end
 
       private
+
+      EMPTY_SHARED_TABLE = {}.freeze
+      private_constant :EMPTY_SHARED_TABLE
+
+      # The published read-only table. A class instance variable is
+      # readable from every Ractor exactly because its value is frozen.
+      def shared_table
+        @shared_table || EMPTY_SHARED_TABLE
+      end
+
+      # Deep-freeze for cross-Ractor sharing; engines without Ractor have
+      # no isolation, so values pass through as they are.
+      def shareable(value)
+        return value unless defined?(Ractor)
+
+        Ractor.make_shareable(value)
+      end
 
       # Where the current execution context stores its Context: the
       # current Ractor's local storage (Ractor.current[] on Ruby 3.3+,

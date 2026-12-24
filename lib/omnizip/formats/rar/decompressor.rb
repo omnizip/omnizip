@@ -116,7 +116,7 @@ module Omnizip
           #
           # @return [String, nil] Command path or nil
           def find_command
-            if Gem.win_platform?
+            if Omnizip::Platform.windows?
               find_command_windows
             else
               find_command_unix

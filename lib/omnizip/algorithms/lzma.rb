@@ -73,21 +73,12 @@ module Omnizip
       autoload :XzEncoderFast, "omnizip/algorithms/lzma/xz_encoder_fast"
       autoload :XzBufferedRangeEncoder,
                "omnizip/algorithms/lzma/xz_buffered_range_encoder"
-      autoload :XzRangeEncoderExact,
-               "omnizip/algorithms/lzma/xz_range_encoder_exact"
       autoload :XzRangeEncoder, "omnizip/algorithms/lzma/xz_range_encoder_exact"
       autoload :Encoder, "omnizip/algorithms/lzma/encoder"
       autoload :Decoder, "omnizip/algorithms/lzma/decoder"
       autoload :LzmaAloneDecoder, "omnizip/algorithms/lzma/lzma_alone_decoder"
       autoload :LzipDecoder, "omnizip/algorithms/lzma/lzip_decoder"
       autoload :Lzma1Encoder, "omnizip/algorithms/lzma/lzma1_encoder"
-
-      # Cross-namespace dependencies - autoloaded
-      autoload :Crc32, "omnizip/checksums/crc32"
-      autoload :SevenZipLzmaEncoder,
-               "omnizip/implementations/seven_zip/lzma/encoder"
-      autoload :SevenZipMatchFinder,
-               "omnizip/implementations/seven_zip/lzma/match_finder"
 
       # Initialize the LZMA algorithm with options
       #

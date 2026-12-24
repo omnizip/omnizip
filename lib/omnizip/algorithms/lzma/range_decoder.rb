@@ -263,7 +263,7 @@ module Omnizip
 
           if byte.nil? && @initialization_complete && @init_bytes_remaining.zero?
             raise Omnizip::DecompressionError,
-                  "LZMA compressed data exhausted prematurely. The file may be corrupted or the uncompressed size field may be incorrect."
+                  "Range-coded stream exhausted prematurely. The input may be corrupted or truncated, or the uncompressed size is incorrect."
           end
 
           byte || 0

@@ -217,6 +217,75 @@ RSpec.describe "Ractor compatibility" do
     expect(result).to eq("Omnizip::Formats::PluginManager")
   end
 
+  it "discovers plugins in a Ractor from the main-Ractor snapshot" do
+    Omnizip.preload_for_ractor!
+    files = Omnizip::Context.shared(:plugin_files)
+
+    result = ractor_value(Ractor.new do
+      [
+        Omnizip::Context.shared(:plugin_files),
+        Omnizip::Formats::PluginManager.instance.discover_plugins,
+      ]
+    end)
+
+    expect(files).to be_an(Array)
+    expect(result[0]).to eq(files)
+    expect(result[1]).to be_an(Array)
+  end
+
+  it "lists the built-in archive handlers in a fresh Ractor" do
+    result = ractor_value(Ractor.new do
+      [Omnizip::ArchiveHandler.available, Omnizip::ArchiveHandler.for(:zip).class.name]
+    end)
+
+    expect(result[0]).to include(:zip, :tar, :seven_zip, :rar)
+    expect(result[0]).to eq(Omnizip::ArchiveHandler.available)
+    expect(result[1]).to eq("Omnizip::ArchiveHandlers::ZipHandler")
+  end
+
+  it "reaches Parallel through the top-level autoload in a Ractor" do
+    expect(ractor_value(Ractor.new { Omnizip::Parallel.name })).to eq("Omnizip::Parallel")
+  end
+
+  it "refuses PPMd7 compression in a Ractor instead of emitting corrupt output" do
+    result = ractor_value(Ractor.new do
+      Omnizip::Algorithms::PPMd7.compress("payload " * 20)
+      :compressed
+    rescue Omnizip::RustBackendRequiredError
+      :refused
+    end)
+
+    expect(result).to eq(:refused)
+  end
+
+  it "publishes runtime read-only content from the main Ractor to every Ractor" do
+    Omnizip::Context.share!(:ractor_spec_probe, [+"shared"])
+
+    result = ractor_value(Ractor.new do
+      value = Omnizip::Context.shared(:ractor_spec_probe)
+      share_from_ractor = begin
+        Omnizip::Context.share!(:ractor_spec_probe, ["nope"])
+        :shared
+      rescue Ractor::IsolationError
+        :refused
+      end
+      [value, value.frozen?, Ractor.shareable?(value), share_from_ractor]
+    end)
+
+    expect(result).to eq([["shared"], true, true, :refused])
+  end
+
+  it "instantiates models (lutaml-model) in a Ractor" do
+    lutaml = Gem::Specification.find_by_name("lutaml").version
+    if lutaml < Gem::Version.new("0.12.29")
+      skip "lutaml-model #{lutaml} keeps schema metadata in unshareable class ivars"
+    end
+
+    expect(
+      ractor_value(Ractor.new { Omnizip::Models::CompressionOptions.new(level: 6).level }),
+    ).to eq(6)
+  end
+
   it "gives each Ractor an isolated Context while sharing global read-only data" do
     result = ractor_value(Ractor.new(Omnizip.context.object_id) do |main_id|
       context = Omnizip.context

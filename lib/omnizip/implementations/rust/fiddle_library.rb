@@ -11,39 +11,13 @@ module Omnizip
       class FiddleLibrary
         attr_reader :handle
 
-        # The shared function table (Fiddle::TYPE_* constants resolve
-        # only after a successful require — same reason Library keeps
-        # this out of the class body).
-        FUNCTION_TABLE = lambda {
-          {
-            last_error: ["ozip_last_error", [], Fiddle::TYPE_VOIDP],
-            free: ["ozip_free", %i[voidp size_t], Fiddle::TYPE_VOID],
-            compress: [
-              "ozip_compress",
-              %i[voidp voidp size_t int voidp],
-              Fiddle::TYPE_VOIDP,
-            ],
-            decompress: [
-              "ozip_decompress",
-              %i[voidp voidp size_t size_t voidp],
-              Fiddle::TYPE_VOIDP,
-            ],
-          }
-        }
-
-        FIDDLE_ARG_TYPES = {
-          pointer: ->(v) { v.nil? ? nil : Fiddle::Pointer[v] },
-        }.freeze
-        FIDDLE_RET_TYPES = {
-          pointer: Fiddle::TYPE_VOIDP,
-          void: Fiddle::TYPE_VOID,
-          size_t: Fiddle::TYPE_SIZE_T,
-          uint64: Fiddle::TYPE_VOIDP,
-        }.freeze
-
         def initialize(path)
+          # fiddle is an optional gem on Ruby 4.0+, so the require stays
+          # out of the class body: this class must load without it.
+          require "fiddle"
+
           @handle = Fiddle.dlopen(path.to_s)
-          @funcs = FUNCTION_TABLE.call.each_with_object({}) do |(key, (name, args, ret)), h|
+          @funcs = function_table.each_with_object({}) do |(key, (name, args, ret)), h|
             h[key] = Fiddle::Function.new(@handle[name], args, ret)
           end
         end
@@ -896,6 +870,28 @@ module Omnizip
           raise Rust::Error, last_error unless rc.zero?
 
           out_bytes.unpack1("Q<")
+        end
+
+        private
+
+        # Fiddle::TYPE_* constants resolve only after `require "fiddle"`,
+        # which is why this is a method rather than a class-body constant.
+        # Built per handle, so nothing here has to be Ractor-shareable.
+        def function_table
+          {
+            last_error: ["ozip_last_error", [], Fiddle::TYPE_VOIDP],
+            free: ["ozip_free", %i[voidp size_t], Fiddle::TYPE_VOID],
+            compress: [
+              "ozip_compress",
+              %i[voidp voidp size_t int voidp],
+              Fiddle::TYPE_VOIDP,
+            ],
+            decompress: [
+              "ozip_decompress",
+              %i[voidp voidp size_t size_t voidp],
+              Fiddle::TYPE_VOIDP,
+            ],
+          }
         end
       end
     end

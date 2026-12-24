@@ -28,13 +28,8 @@ module Omnizip
     # Improved version of LZMA with chunked format for better streaming
     class LZMA2 < Algorithm
       # Nested classes - autoloaded
-      autoload :Constants, "omnizip/algorithms/lzma2/constants"
       autoload :Properties, "omnizip/algorithms/lzma2/properties"
       autoload :LZMA2Chunk, "omnizip/algorithms/lzma2/lzma2_chunk"
-      autoload :Encoder, "omnizip/algorithms/lzma2/encoder"
-      autoload :XzEncoderAdapter, "omnizip/algorithms/lzma2/xz_encoder_adapter"
-      autoload :LZMA2XzEncoderAdapter,
-               "omnizip/algorithms/lzma2/xz_encoder_adapter"
       autoload :ChunkManager, "omnizip/algorithms/lzma2/chunk_manager"
       autoload :SimpleLZMA2Encoder,
                "omnizip/algorithms/lzma2/simple_lzma2_encoder"

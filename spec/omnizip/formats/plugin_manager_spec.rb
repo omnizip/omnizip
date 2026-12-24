@@ -385,11 +385,14 @@ RSpec.describe Omnizip::Formats::PluginManager do
   end
 
   describe "#discover_plugins" do
-    it "searches for plugin files" do
+    it "searches for plugin files on first discovery and caches them process-wide" do
+      Omnizip::Context.unshare!(:plugin_files)
       expect(Gem).to receive(:find_files)
         .with("omnizip/formats/plugins/**/*.rb")
         .and_return([])
+        .once
 
+      manager.discover_plugins
       manager.discover_plugins
     end
 

@@ -40,10 +40,6 @@ module Omnizip
       autoload :Encoder, "omnizip/algorithms/ppmd7/encoder"
       autoload :Decoder, "omnizip/algorithms/ppmd7/decoder"
 
-      # Cross-namespace dependencies - autoloaded
-      autoload :RangeDecoder, "omnizip/algorithms/lzma/range_decoder"
-      autoload :RangeEncoder, "omnizip/algorithms/lzma/range_encoder"
-
       include Constants
 
       # Algorithm metadata
@@ -76,14 +72,14 @@ module Omnizip
 
         # The tier is the authority: Rust's PPMd (the reference-grade
         # port) frames order/size in-band; params travel in the codec
-        # name. The pure-Ruby core cannot round-trip its own output
-        # beyond ~100 bytes (its decoder reads root-only) — it stays
-        # only as the no-dylib fallback.
+        # name. The pure-Ruby encoder writes a stream neither decoder
+        # reads (verified: even 5 bytes fail to round-trip), so the
+        # Ruby path refuses instead of emitting corrupt output.
         output.write(
           Backends.compress("ppmd7:o#{order}:m#{mem}", data, order) do
-            encoder = PPMd7::Encoder.new(output, options)
-            encoder.encode_stream(StringIO.new(data))
-            nil
+            raise Omnizip::RustBackendRequiredError,
+                  "PPMd7 compression needs the omnizip Rust engine (a platform " \
+                  "gem, or the main Ractor); the pure-Ruby tier cannot encode it"
           end,
         )
       end

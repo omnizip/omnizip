@@ -17,9 +17,6 @@ module Omnizip
     autoload :RegexPattern, "omnizip/extraction/regex_pattern"
     autoload :PredicatePattern, "omnizip/extraction/predicate_pattern"
 
-    # Cross-namespace dependencies - autoloaded
-    autoload :MatchResult, "omnizip/models/match_result"
-
     class << self
       # Extract files matching a pattern from an archive
       #
