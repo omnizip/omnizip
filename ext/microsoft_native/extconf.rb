@@ -38,6 +38,14 @@ end
 require "rb_sys/mkmf"
 
 create_rust_makefile("omnizip/formats/microsoft_native") do |r|
+  # RubyInstaller uses MinGW, but Cargo can default to MSVC even when
+  # present on PATH. Only try a GNU target or an explicitly forced build.
+  if RbConfig::CONFIG["host_os"].include?("mingw") &&
+      ENV["OMNIZIP_MICROSOFT_NATIVE"] != "1" &&
+      !r.target.to_s.end_with?("-windows-gnu", "-windows-gnullvm")
+    write_noop_makefile!("MinGW Ruby needs a GNU Rust target")
+  end
+
   # Debug builds in dev, release in production.
   r.profile = ENV.fetch("RB_SYS_CARGO_PROFILE", :dev).to_sym
 
