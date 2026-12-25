@@ -54,6 +54,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   surface. RAR `METHOD_BEST` behaviour is unchanged.
 
 ### Fixed
+- Platform gems no longer ship a `4.1/` native bundle built against the
+  dock image's Ruby 4.1.0-preview1: its embedded `ruby_abi_version` is
+  rejected by 4.1.0-preview2 and final ("incompatible ABI version of
+  binary"), so `Omnizip::Formats::Native` / `Omnizip::Extraction::Native`
+  silently fell back to pure Ruby on 4.1. `4.1.0` is out of the
+  cross-gem `RUBY_CC_VERSION` set (Ruby 4.1 keeps the cdylib tier and
+  the pure-Ruby readers) and goes back in when a dock image carries the
+  released 4.1.0; the installed-gem audit now asserts native engines
+  strictly on released ABIs only, so the 4.1 audit leg stays meaningful
+  while `ruby/setup-ruby` resolves 4.1 to a preview (#236).
 - `Zlib::RLE` is CRuby-only: `require "omnizip"` raised NameError on
   JRuby (and any engine without CRuby's zlib extension) as soon as
   the Deflate algorithm loaded. RLE/FIXED strategy constants are now
