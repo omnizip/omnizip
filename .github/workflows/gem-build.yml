@@ -96,21 +96,28 @@ jobs:
       # rake-compiler-dock image, and one runner/toolchain drift re-breaks
       # every windows leg at once. Bump deliberately, not passively.
       #
-      # Ruby 4.1 platform gems: rb_sys 0.9.130 pins rake-compiler-dock
-      # 1.12.0, whose cross-rubies map and image have no Ruby 4.1. The rc2
-      # dock image is published in the rbsys/* repositories as
-      # `docker-rake-compiler-dock-1.13` and carries 4.1.0. Pass its ruby
-      # set via RUBY_CC_VERSION, which rb-sys-dock reads directly when
-      # --ruby-versions is omitted (the --ruby-versions resolver would
-      # read the pinned 1.12.0 map and reject 4.1), and select the image
-      # with tag. Drop this when a stable rb_sys ships a 4.1-capable dock.
+      # Ruby 4.1 note: rb_sys 0.9.130 pins rake-compiler-dock 1.12.0, whose
+      # cross-rubies map and image have no Ruby 4.1, so this step selects
+      # the rbsys/* image tag directly and passes its ruby set via
+      # RUBY_CC_VERSION (rb-sys-dock reads it when --ruby-versions is
+      # omitted; the --ruby-versions resolver would read the pinned 1.12.0
+      # map and reject 4.1).
+      #
+      # 4.1.0 is deliberately NOT in RUBY_CC_VERSION: the
+      # `docker-rake-compiler-dock-1.13` image carries 4.1.0-preview1,
+      # whose embedded ruby_abi_version is rejected by 4.1.0-preview2 and
+      # final ("incompatible ABI version of binary", #236). No 4.1/ bundle
+      # is better than an unloadable one: Ruby 4.1 users get the cdylib
+      # tier and the pure-Ruby readers. Add "4.1.0" here and rebuild the
+      # platform gems once the image (or a stable rb_sys dock) carries the
+      # released 4.1.0.
       - uses: oxidize-rb/actions/cross-gem@v1.5.0
         id: cross-gem
         env:
           # The musl dock links a static crt by default, which the Ruby
           # toolchains for the musl platforms are not built against.
           RUSTFLAGS: ${{ contains(matrix.ruby-platform, 'musl') && '-C target-feature=-crt-static' || '' }}
-          RUBY_CC_VERSION: "4.1.0:4.0.7:3.4.11:3.3.12:3.2.11"
+          RUBY_CC_VERSION: "4.0.7:3.4.11:3.3.12:3.2.11"
         with:
           platform: ${{ matrix.ruby-platform }}
           tag: "docker-rake-compiler-dock-1.13"
