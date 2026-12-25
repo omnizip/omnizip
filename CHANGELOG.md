@@ -39,6 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diffs. The installed-gem smoke reports its binding layer.
 
 ### Changed
+- Ruby 4.1.0 final support: `lutaml` is floored at `~> 0.12.47`, the
+  first release with Ruby 4.1 platform gems (so 4.1 installs compile
+  nothing), and `shipped-audit` now also audits the published platform
+  gem on Ruby 4.1 (x86_64-linux and arm64-darwin) (#232).
 - `lutaml` is floored at `~> 0.12.29`: earlier releases keep schema
   metadata in class instance variables and Proc defaults, so every
   `Omnizip::Models` class and format specification raised

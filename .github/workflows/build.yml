@@ -30,8 +30,8 @@ jobs:
     name: Test on Ruby ${{ matrix.ruby-version }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     env:
-      # lutaml 0.12.36 has no Ruby 4.1 platform gem yet; let rb-sys compile
-      # its stable-API bindings from the installed Ruby headers on 4.1.
+      # lutaml 0.12.47 ships Ruby 4.1 platform gems; the stable-API compiled
+      # fallback stays for source builds on targets without a platform gem.
       RB_SYS_STABLE_API_COMPILED_FALLBACK: "1"
     strategy:
       fail-fast: false
@@ -44,7 +44,9 @@ jobs:
           # Ruby 3.3 is unavailable on the windows-arm runner
           - os: windows-11-arm
             ruby-version: "3.3"
-          # ruby/setup-ruby has no Windows build of 4.1 yet
+          # ruby/setup-ruby's ruby-builder index has no Windows 4.1 builds
+          # yet (2026-12-25: 4.1.0-preview1/preview2 only); remove these two
+          # excludes once the 4.1.0 Windows builds are indexed.
           - os: windows-latest
             ruby-version: "4.1"
           - os: windows-11-arm
@@ -71,8 +73,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Ruby 4.1 builds lutaml's Rust extension from source (no 4.1 platform
-      # gem yet): needs cargo and libclang for rb-sys's compiled bindings.
+      # Ruby 4.1 legs (source fallback when a dependency lacks a 4.1
+      # platform gem on this target): cargo and libclang for rb-sys.
       - uses: dtolnay/rust-toolchain@stable
         if: matrix.ruby-version == '4.1'
 

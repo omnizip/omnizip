@@ -16,8 +16,9 @@ gem install omnizip          # picks a prebuilt Rust cdylib per platform
 ....
 
 Supported prebuilt platforms: x86_64/aarch64/arm Linux (glibc + musl),
-arm64/x86_64 macOS, x64/arm64 Windows (ucrt). JRuby and TruffleRuby bind
-through the bundled `ffi` gem; MRI uses stdlib Fiddle. Escape hatches:
+arm64/x86_64 macOS, x64/arm64 Windows (ucrt); native bundles cover Ruby
+3.2 through 4.1. JRuby and TruffleRuby bind through the bundled `ffi`
+gem; MRI uses stdlib Fiddle. Escape hatches:
 
 * `OMNIZIP_NO_RUST=1` — force the pure-Ruby core everywhere.
 * `OMNIZIP_FFI_DYLIB=/path/to/libomnizip_ffi` — load a specific build.
