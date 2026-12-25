@@ -24,8 +24,9 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Context do
       expect(child.suffix).to eq(parent)
     end
 
-    it "inherits from PPMd7::Context" do
-      expect(described_class.ancestors).to include(
+    it "is self-contained (no longer inherits the Rust-parity PPMd7::Context)" do
+      expect(described_class.superclass).to eq(Object)
+      expect(described_class.ancestors).not_to include(
         Omnizip::Algorithms::PPMd7::Context,
       )
     end
@@ -244,7 +245,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Context do
     end
   end
 
-  describe "integration with PPMd7::Context" do
+  describe "symbol-keyed context surface" do
     it "inherits all base functionality" do
       context = described_class.new(0)
 

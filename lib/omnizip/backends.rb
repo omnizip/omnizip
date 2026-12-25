@@ -369,7 +369,8 @@ module Omnizip
       # :nocov:
     end
 
-    # The Rust-accelerated path over the Fiddle handle.
+    # The Rust-accelerated path over the loaded binding: Fiddle on the
+    # main Ractor, the ffi gem everywhere else (Fiddle is Ractor-unsafe).
     module RustBackend
       module_function
 
@@ -387,7 +388,8 @@ module Omnizip
 
         raise Error,
               "omnizip: rust backend unavailable " \
-              "(Fiddle/FFI are not Ractor-safe; use OMNIZIP_BACKEND=auto or ruby)"
+              "(no cdylib, or no binding could load it; install a platform " \
+              "gem or use OMNIZIP_BACKEND=auto or ruby)"
       end
       private_class_method :rust_library!
     end

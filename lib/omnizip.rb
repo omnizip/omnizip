@@ -173,11 +173,27 @@ module Omnizip
   # Prepare the library for use from non-main Ractors. Ruby 3.3 and
   # earlier cannot autoload constants inside a Ractor, so call this in
   # the main Ractor first on those versions; Ruby 3.4+ needs no warm-up
-  # except for plugins: format plugins are discovered and loaded here,
-  # because RubyGems lookup and file loading are main-Ractor-only.
+  # except for the pieces a worker Ractor can never load itself:
+  #
+  # * format plugins — RubyGems lookup and file loading are main-Ractor
+  #   work, so the file list is snapshotted and the plugins loaded here;
+  # * the ffi gem and the FfiLibrary binding — the only binding a worker
+  #   Ractor can open (Fiddle is Ractor-unsafe), loaded here so Ruby 3.3
+  #   workers can build their own handle;
+  # * the native extensions — marked Ractor-safe at init, they have to be
+  #   required on the main Ractor for Ruby 3.3 workers to use them.
   def self.preload_for_ractor!
     Context.preload!
     Formats::PluginManager.instance.discover_plugins
+    Implementations::Rust::FfiLibrary
+    begin
+      require "ffi" unless defined?(::FFI::DynamicLibrary)
+    rescue LoadError
+      # No ffi gem: worker Ractors stay on the pure-Ruby tier.
+      nil
+    end
+    Formats::Native.available?
+    Extraction::Native.available?
     nil
   end
 end

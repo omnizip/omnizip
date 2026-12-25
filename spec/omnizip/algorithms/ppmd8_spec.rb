@@ -19,7 +19,8 @@ RSpec.describe Omnizip::Algorithms::PPMd8 do
     let(:input_data) { "Hello, PPMd8 compression test!" }
 
     # The tier implements PPMd8 (Rust, the authority); the pure-Ruby
-    # core still raises NotImplementedError. Pin BOTH behaviors.
+    # core ships PPMd7 only and refuses with RustBackendRequiredError
+    # (a NotImplementedError). Pin BOTH behaviors.
     around do |example|
       prev = ENV.fetch("OMNIZIP_BACKEND", nil)
       ENV["OMNIZIP_BACKEND"] = "ruby"
@@ -28,26 +29,26 @@ RSpec.describe Omnizip::Algorithms::PPMd8 do
       ENV["OMNIZIP_BACKEND"] = prev
     end
 
-    it "raises NotImplementedError when compressing" do
+    it "raises RustBackendRequiredError when compressing" do
       compressed = StringIO.new(String.new(encoding: Encoding::BINARY))
 
       expect do
         algorithm.compress(StringIO.new(input_data), compressed)
-      end.to raise_error(NotImplementedError,
-                         /PPMd8 compression is not yet fully implemented/)
+      end.to raise_error(Omnizip::RustBackendRequiredError,
+                         /PPMd8 compression needs the omnizip Rust engine/)
     end
 
-    it "raises NotImplementedError when decompressing" do
+    it "raises RustBackendRequiredError when decompressing" do
       compressed = StringIO.new(String.new(encoding: Encoding::BINARY))
       decompressed = StringIO.new(String.new(encoding: Encoding::BINARY))
 
       expect do
         algorithm.decompress(compressed, decompressed)
-      end.to raise_error(NotImplementedError,
-                         /PPMd8 decompression is not yet fully implemented/)
+      end.to raise_error(Omnizip::RustBackendRequiredError,
+                         /PPMd8 decompression needs the omnizip Rust engine/)
     end
 
-    it "raises NotImplementedError with custom model order" do
+    it "raises RustBackendRequiredError with custom model order" do
       compressed = StringIO.new(String.new(encoding: Encoding::BINARY))
 
       expect do
@@ -56,11 +57,11 @@ RSpec.describe Omnizip::Algorithms::PPMd8 do
           compressed,
           model_order: 8,
         )
-      end.to raise_error(NotImplementedError,
-                         /PPMd8 compression is not yet fully implemented/)
+      end.to raise_error(Omnizip::RustBackendRequiredError,
+                         /PPMd8 compression needs the omnizip Rust engine/)
     end
 
-    it "raises NotImplementedError with custom memory size" do
+    it "raises RustBackendRequiredError with custom memory size" do
       compressed = StringIO.new(String.new(encoding: Encoding::BINARY))
 
       expect do
@@ -69,11 +70,11 @@ RSpec.describe Omnizip::Algorithms::PPMd8 do
           compressed,
           mem_size: 1 << 22,
         )
-      end.to raise_error(NotImplementedError,
-                         /PPMd8 compression is not yet fully implemented/)
+      end.to raise_error(Omnizip::RustBackendRequiredError,
+                         /PPMd8 compression needs the omnizip Rust engine/)
     end
 
-    it "raises NotImplementedError with RESTART restoration method" do
+    it "raises RustBackendRequiredError with RESTART restoration method" do
       compressed = StringIO.new(String.new(encoding: Encoding::BINARY))
 
       expect do
@@ -82,11 +83,11 @@ RSpec.describe Omnizip::Algorithms::PPMd8 do
           compressed,
           restore_method: 0,
         )
-      end.to raise_error(NotImplementedError,
-                         /PPMd8 compression is not yet fully implemented/)
+      end.to raise_error(Omnizip::RustBackendRequiredError,
+                         /PPMd8 compression needs the omnizip Rust engine/)
     end
 
-    it "raises NotImplementedError with CUT_OFF restoration method" do
+    it "raises RustBackendRequiredError with CUT_OFF restoration method" do
       compressed = StringIO.new(String.new(encoding: Encoding::BINARY))
 
       expect do
@@ -95,8 +96,8 @@ RSpec.describe Omnizip::Algorithms::PPMd8 do
           compressed,
           restore_method: 1,
         )
-      end.to raise_error(NotImplementedError,
-                         /PPMd8 compression is not yet fully implemented/)
+      end.to raise_error(Omnizip::RustBackendRequiredError,
+                         /PPMd8 compression needs the omnizip Rust engine/)
     end
   end
 

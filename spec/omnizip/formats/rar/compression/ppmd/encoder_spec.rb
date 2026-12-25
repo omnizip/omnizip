@@ -13,7 +13,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Encoder do
     it "initializes with default parameters" do
       encoder = described_class.new(output, default_options)
       expect(encoder).to be_a(described_class)
-      expect(encoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+      expect(encoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
     end
 
     it "accepts custom model order" do
@@ -234,15 +234,16 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Encoder do
     end
   end
 
-  describe "integration with PPMd7 base class" do
-    it "inherits from PPMd7::Encoder" do
+  describe "self-contained RAR variant H classes" do
+    it "no longer inherits the Rust-parity PPMd7::Encoder" do
       encoder = described_class.new(output)
-      expect(encoder).to be_a(Omnizip::Algorithms::PPMd7::Encoder)
+      expect(encoder).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Encoder)
+      expect(encoder).not_to be_a(Omnizip::Algorithms::PPMd7::Encoder)
     end
 
-    it "uses PPMd7::Model for state management" do
+    it "uses the RAR PPMd model for state management" do
       encoder = described_class.new(output)
-      expect(encoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+      expect(encoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
     end
 
     it "uses LZMA::RangeEncoder for bit encoding" do

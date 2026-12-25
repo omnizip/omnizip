@@ -27,7 +27,7 @@ module Omnizip
         module PPMd
           # RAR variant H context node in PPMd model
           #
-          # Adapts PPMd7 Context for RAR-specific requirements:
+          # Adapts the PPMd7 context for RAR-specific requirements:
           # - Different memory allocation strategy
           # - RAR-specific escape frequency initialization
           # - Modified probability update rules
@@ -37,19 +37,46 @@ module Omnizip
           # - Track symbol statistics for RAR compression
           # - Maintain context tree structure
           # - Handle RAR-specific probability updates
-          class Context < Omnizip::Algorithms::PPMd7::Context
+          #
+          # Self-contained: Algorithms::PPMd7::Context, which this class
+          # once inherited, is now the node of the Rust-parity context
+          # tree (symbol list keyed by insertion order) and has a
+          # different surface from this symbol-keyed node.
+          class Context
             # RAR variant H escape frequency constant
             # RAR uses different initial escape frequency than PPMd7
             RAR_INIT_ESCAPE_FREQ = 1
+
+            # Symbols the alphabet holds (bytes).
+            ALPHABET_SIZE = 256
+
+            attr_reader :order, :suffix, :states, :sum_freq, :escape_freq
 
             # Initialize a new RAR variant H context
             #
             # @param order [Integer] The order of this context (depth in tree)
             # @param suffix [Context, nil] Parent context (shorter context)
             def initialize(order, suffix = nil)
-              super
+              @order = order
+              @suffix = suffix
+              @states = {} # symbol => SymbolState
+              @sum_freq = 0
               # RAR variant H uses different escape frequency initialization
               @escape_freq = RAR_INIT_ESCAPE_FREQ
+            end
+
+            # @return [SymbolState, nil] the state of +symbol+ here
+            def find_symbol(symbol)
+              @states[symbol]
+            end
+
+            def add_symbol(symbol, freq = 1)
+              raise ArgumentError, "Symbol already exists" if @states[symbol]
+
+              state = Omnizip::Algorithms::PPMd7::SymbolState.new(symbol, freq)
+              @states[symbol] = state
+              @sum_freq += freq
+              state
             end
 
             # Update symbol frequency after encoding/decoding (RAR variant)
@@ -70,6 +97,27 @@ module Omnizip
 
               # RAR uses different rescaling threshold
               rescale_frequencies if @sum_freq > rar_max_freq
+            end
+
+            # Sum of symbol frequencies plus the escape frequency.
+            def total_freq
+              @sum_freq + @escape_freq
+            end
+
+            def needs_escape?
+              @states.size < ALPHABET_SIZE
+            end
+
+            def symbols_by_frequency
+              @states.values.sort_by { |state| -state.freq }.map(&:symbol)
+            end
+
+            def root?
+              @suffix.nil?
+            end
+
+            def num_symbols
+              @states.size
             end
 
             private

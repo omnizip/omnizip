@@ -8,6 +8,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Pure-Ruby PPMd7: a faithful port of the Rust engine's model
+  (context tree with the engine's arena rules, binary arithmetic
+  coder, `PPMD\0` container) — the Ruby tier round-trips, emits
+  byte-identical containers to the engine and decodes the engine's
+  streams (and vice versa), at every order 1..16. PPMd7 no longer
+  needs the engine (#221). PPMd8 stays engine-only and raises
+  `Omnizip::RustBackendRequiredError` without it.
+- The Rust engine binds per Ractor through the ffi gem: Fiddle's C
+  extension is Ractor-unsafe, so the main Ractor keeps Fiddle and worker
+  Ractors open their own ffi handle (the cdylib's only state is a
+  thread-local error string). `FfiLibrary` builds its function module
+  without the `FFI::Library` DSL, whose module instance variables Ruby
+  3.4/4.0 forbid a non-main Ractor to set (#225).
+- Both native extensions (`microsoft_native`, `nested_native`) call
+  `rb_ext_ractor_safe(true)` at init and are usable from worker
+  Ractors; `preload_for_ractor!` requires them, the ffi binding and
+  format plugins on the main Ractor so Ruby 3.3 workers reach every
+  tier (#222). Ractor specs cover the engine, the extensions and PPMd7
+  inside a worker.
 - ffi tier — JRuby/TruffleRuby acceleration (leptris-ruby model):
   the cdylib's C ABI is additionally bound through the `ffi` gem
   (`FfiLibrary`, same surface as the Fiddle binding), with
@@ -18,6 +37,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   qemu, JRuby ffi gate) replacing the cimas rake job, whose fresh
   dependency resolution made rubocop break with zero repo-side
   diffs. The installed-gem smoke reports its binding layer.
+
+### Changed
+- `lutaml` is floored at `~> 0.12.29`: earlier releases keep schema
+  metadata in class instance variables and Proc defaults, so every
+  `Omnizip::Models` class and format specification raised
+  `Ractor::IsolationError` inside a worker Ractor (#218).
+- The RAR variant-H PPMd module (`Formats::Rar::Compression::PPMd`)
+  is self-contained — its own `Context`, `Model`, `Encoder` and
+  `Decoder` — instead of inheriting the `Algorithms::PPMd7` classes,
+  which are now the Rust-parity implementation with a different
+  surface. RAR `METHOD_BEST` behaviour is unchanged.
 
 ### Fixed
 - `Zlib::RLE` is CRuby-only: `require "omnizip"` raised NameError on

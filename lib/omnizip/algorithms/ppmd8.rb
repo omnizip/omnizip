@@ -32,10 +32,10 @@ module Omnizip
     #
     # This implementation follows the PPMd8 specification from 7-Zip.
     class PPMd8 < PPMdBase
-      # The tier is the authority: Rust's PPMd8 is the real
-      # implementation (the pure-Ruby core raises NotImplementedError
-      # for both directions — it never shipped). Parameters travel in
-      # the codec name.
+      # The tier is the authority: Rust implements PPMd8; the pure-Ruby
+      # tier ships PPMd7 only, so without the engine both directions
+      # refuse loudly instead of raising a bare NotImplementedError.
+      # Parameters travel in the codec name.
       def compress(input, output, options = {})
         input = prepare_input(input)
         output = prepare_output(output)
@@ -45,9 +45,9 @@ module Omnizip
 
         output.write(
           Backends.compress("ppmd8:o#{order}:m#{mem}", data, order) do
-            super(input, output, options) if false
-            raise NotImplementedError,
-                  "PPMd8 compression is not yet fully implemented"
+            raise Omnizip::RustBackendRequiredError,
+                  "PPMd8 compression needs the omnizip Rust engine (a platform " \
+                  "gem, or the main Ractor); the pure-Ruby tier implements PPMd7 only"
           end,
         )
       end
@@ -62,8 +62,9 @@ module Omnizip
         result = Backends.decompress(
           "ppmd8:o#{order}:m#{mem}", compressed, Backends::UNKNOWN_LENGTH
         ) do
-          raise NotImplementedError,
-                "PPMd8 decompression is not yet fully implemented"
+          raise Omnizip::RustBackendRequiredError,
+                "PPMd8 decompression needs the omnizip Rust engine (a platform " \
+                "gem, or the main Ractor); the pure-Ruby tier implements PPMd7 only"
         end
         output.write(result)
       end

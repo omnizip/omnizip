@@ -1,4 +1,5 @@
 require "omnizip/extraction/cli"
+require "pathname"
 
 RSpec.describe Omnizip::Extraction::CLI do
   include SilenceStream

@@ -4,20 +4,28 @@ module Omnizip
   module Implementations
     module Rust
       # The ffi-gem binding of the cdylib's C ABI — the JRuby /
-      # TruffleRuby acceleration path (leptris-ruby's model): those
-      # engines ship no Fiddle, so the Fiddle tier cannot load.
-      # Mirrors FiddleLibrary's public surface exactly, so the Library
-      # facade and the Archive class are binding-agnostic.
+      # TruffleRuby acceleration path (leptris-ruby's model: those
+      # engines ship no Fiddle) and the binding every non-main Ractor
+      # uses (Fiddle's C extension is Ractor-unsafe). Mirrors
+      # FiddleLibrary's public surface exactly, so the Library facade
+      # and the Archive class are binding-agnostic.
       class FfiLibrary
         attr_reader :mod
 
-        # Attach via a fresh module: FFI::Library is an extend-time
-        # DSL — one module per loaded image, like one Fiddle::Handle.
+        # One function module per loaded image, like one Fiddle::Handle.
+        # Built without the FFI::Library DSL: ffi_lib and attach_function
+        # keep their handles in module instance variables, which Ruby
+        # 3.4/4.0 do not let a non-main Ractor set. Closures over the
+        # Ractor-local DynamicLibrary hand out the same module surface.
         def self.attach(path)
-          mod = Module.new do
-            extend ::FFI::Library
+          library = ::FFI::DynamicLibrary.open(path.to_s, ::FFI::DynamicLibrary::RTLD_LAZY)
+          mod = Module.new
+          mod.define_singleton_method(:attach_function) do |name, args, ret|
+            address = library.find_function(name.to_s)
+            raise ::FFI::NotFoundError.new(name.to_s, [path.to_s]) unless address
 
-            ffi_lib path.to_s
+            fn = ::FFI::Function.new(ret, args, address)
+            define_singleton_method(name) { |*values| fn.call(*values) }
           end
           mod.attach_function :ozip_compress,
                               %i[string buffer_in size_t int pointer], :pointer
