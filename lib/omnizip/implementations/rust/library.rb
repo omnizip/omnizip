@@ -131,22 +131,24 @@ module Omnizip
           private
 
           def open
-            # Fiddle and the ffi gem are not Ractor-safe. Non-main
-            # Ractors stay on the pure-Ruby tier.
-            return nil unless Omnizip::Context.main?
-
             path = resolve_path
             return nil if path.nil?
 
+            main = Omnizip::Context.main?
             forced = ENV.fetch("OMNIZIP_BINDING", nil)
-            if forced != "ffi" && defined?(Fiddle)
-              return FiddleLibrary.new(path)
-            end
+            # Fiddle's C extension is Ractor-unsafe (every call raises
+            # Ractor::UnsafeError outside the main Ractor), so a worker
+            # Ractor binds through the ffi gem. The cdylib keeps no
+            # shared state — its only global is a thread-local error
+            # string — so one handle per Ractor is safe.
+            return FiddleLibrary.new(path) if main && forced != "ffi" && defined?(Fiddle)
 
             # The ffi path: JRuby/TruffleRuby bundle the gem; MRI
             # needs it installed (it is a runtime dependency). A
-            # forced layer must not silently fall back to another.
-            require "ffi"
+            # forced layer must not silently fall back to another. A
+            # worker Ractor on Ruby 3.3 cannot load it — preload_for_ractor!
+            # requires ffi on the main Ractor first.
+            require "ffi" unless defined?(::FFI::DynamicLibrary)
             FfiLibrary.new(path)
           rescue LoadError, StandardError => e # Fiddle::DLError, FFI::LoadError, ...
             warn "omnizip: rust backend unavailable (#{e.message}); using pure Ruby" if ENV["OMNIZIP_BACKEND"] == "rust"

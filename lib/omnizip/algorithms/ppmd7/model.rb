@@ -9,13 +9,13 @@
 # and/or sell copies of the Software, and to permit persons to whom the
 # Software is furnished to do so, subject to the following conditions:
 #
-# The above copyright notice and this permission notice shall be included in
-# all copies or substantial portions of the Software.
+# The above copyright notice and this permission notice shall be included
+# in all copies or substantial portions of the Software.
 #
 # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 # IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+# THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 # DEALINGS IN THE SOFTWARE.
@@ -23,221 +23,199 @@
 module Omnizip
   module Algorithms
     class PPMd7 < Algorithm
-      # Core PPMd7 prediction model
+      # The PPMd7 prediction model: a context tree over the recent byte
+      # history, coded symbol by symbol through the binary arithmetic
+      # coder. A faithful port of the Rust engine's `PpmModel`
+      # (omnizip-rs `ppmd::ppmd7::model`), so the pure-Ruby tier
+      # produces and consumes exactly the engine's bitstream.
       #
-      # The model maintains a tree of contexts, where each context
-      # represents a sequence of symbols that have appeared in the
-      # input. The model predicts the next symbol based on the
-      # current context's statistics.
-      #
-      # The model uses Prediction by Partial Matching (PPM), which
-      # tries progressively shorter contexts until it finds one
-      # that has seen the current symbol before.
+      # Per symbol, the deepest existing context is tried first: each of
+      # its symbols is coded as "is it this one?" with probability
+      # freq / remaining; when none matches, the context's escape
+      # counter is bumped, its symbols are excluded, and the suffix
+      # (shorter) context is tried. A symbol no context knows is coded
+      # as eight raw bits at probability one half.
       class Model
         include Constants
 
-        attr_reader :max_order, :root_context, :current_context, :mem_size
+        DEFAULT_ORDER = Constants::DEFAULT_ORDER
+        DEFAULT_MEM_SIZE = Constants::DEFAULT_MEM_SIZE
 
-        # Initialize the PPMd7 model
-        #
-        # @param max_order [Integer] Maximum context order (2-16)
-        # @param mem_size [Integer] Memory size for context allocation
-        def initialize(max_order = DEFAULT_ORDER, mem_size = DEFAULT_MEM_SIZE)
-          validate_parameters(max_order, mem_size)
+        attr_reader :max_order, :mem_size, :tree, :position
 
-          @max_order = max_order
+        # +mem_size+ is the node-arena budget in bytes. When
+        # +input_len+ is known, the arena is additionally capped at the
+        # number of nodes the input can reach (2 + len * order), so a
+        # large budget never allocates beyond the input's reach — the
+        # engine's rule, kept so both tiers behave identically.
+        def initialize(max_order = DEFAULT_ORDER, mem_size = DEFAULT_MEM_SIZE, input_len = nil)
+          order = max_order.clamp(MIN_ORDER, MAX_ORDER)
+          budget_nodes = mem_size / BYTES_PER_NODE
+          nodes = budget_nodes
+          if input_len
+            reachable = 2 + (input_len * order)
+            nodes = [budget_nodes, reachable].min
+          end
+          nodes = [nodes, MIN_MAX_NODES].max
+          @max_order = order
           @mem_size = mem_size
-
-          # Initialize context tree with root (order -1)
-          @root_context = Context.new(-1, nil)
-          @current_context = @root_context
-
-          # Context history for maintaining context chain
-          @context_history = []
-
-          # Initialize root context with uniform distribution
-          initialize_root_context
+          @tree = ContextTree.new(order, nodes)
+          @history = Array.new(order, 0)
+          @head = 0
+          @history_len = 0
+          @position = 0
         end
 
-        # Get probability information for encoding/decoding a symbol
-        #
-        # Returns information needed by range coder:
-        # - cumulative frequency up to symbol
-        # - symbol frequency
-        # - total frequency
-        # - whether this is an escape
-        #
-        # @param symbol [Integer, nil] Symbol to encode (nil for decode)
-        # @return [Hash] Probability information
-        def get_symbol_probability(symbol = nil)
-          context = find_context_with_symbol(symbol)
-
-          if context && (state = context.find_symbol(symbol))
-            # Symbol found in context
-            cum_freq = cumulative_frequency(context, symbol)
-            {
-              context: context,
-              cumulative_freq: cum_freq,
-              freq: state.freq,
-              total_freq: context.total_freq,
-              escape: false,
-            }
-          else
-            # Use escape symbol
-            cum_freq = escape_cumulative_frequency(context || @root_context)
-            {
-              context: context || @root_context,
-              cumulative_freq: cum_freq,
-              freq: (context || @root_context).escape_freq,
-              total_freq: (context || @root_context).total_freq,
-              escape: true,
-            }
-          end
-        end
-
-        # Update model after encoding/decoding a symbol
-        #
-        # This updates context statistics and creates new contexts
-        # as needed.
-        #
-        # @param symbol [Integer] The symbol that was encoded/decoded
-        # @return [void]
-        def update(symbol)
-          # Update current context or create new symbol
-          if @current_context.find_symbol(symbol)
-            @current_context.update_symbol(symbol)
-          else
-            @current_context.add_symbol(symbol)
-          end
-
-          # Move to next context
-          update_current_context(symbol)
-        end
-
-        # Reset model to initial state
-        #
-        # @return [void]
+        # Forget everything learned; the arena is reused.
         def reset
-          @root_context = Context.new(-1, nil)
-          @current_context = @root_context
-          @context_history.clear
-          initialize_root_context
+          @tree.reset
+          @head = 0
+          @history_len = 0
+          @position = 0
+        end
+
+        def utilisation
+          @tree.utilisation
+        end
+
+        def encode_byte(enc, byte)
+          scratch = context_bytes
+          current = @tree.walk(scratch)[0]
+          excluded = Array.new(ALPHABET_SIZE, false)
+          resolved = false
+
+          until current == ContextTree::NULL
+            node = @tree.node(current)
+            snapshot = node.freqs.map { |entry| [entry.symbol, entry.freq] }
+            active = snapshot.reject { |symbol, _| excluded[symbol] }
+
+            if active.empty?
+              nxt = node.suffix
+              break if nxt == ContextTree::NULL || nxt == current
+
+              current = nxt
+              next
+            end
+
+            weight = active.sum { |_, freq| freq }
+            remaining = weight + [node.escape_freq, 1].max
+            hit = active.index { |symbol, _| symbol == byte }
+
+            if hit
+              active.each_with_index do |(_symbol, freq), index|
+                prob = PPMd7.scaled_prob(freq, remaining)
+                if index == hit
+                  enc.encode_bit(prob, true)
+                  break
+                end
+                enc.encode_bit(prob, false)
+                remaining -= freq
+              end
+              resolved = true
+              break
+            end
+
+            active.each do |(_symbol, freq)|
+              enc.encode_bit(PPMd7.scaled_prob(freq, remaining), false)
+              remaining -= freq
+            end
+            snapshot.each { |pair| excluded[pair[0]] = true }
+            node.escape_freq += 1
+            nxt = node.suffix
+            break if nxt == ContextTree::NULL || nxt == current
+
+            current = nxt
+          end
+
+          unless resolved
+            8.times do |i|
+              enc.encode_bit(PROB_SCALE / 2, (byte >> (7 - i)) & 1 == 1)
+            end
+          end
+
+          learn(byte)
+        end
+
+        def decode_byte(dec)
+          scratch = context_bytes
+          current = @tree.walk(scratch)[0]
+          excluded = Array.new(ALPHABET_SIZE, false)
+          resolved = nil
+
+          until current == ContextTree::NULL
+            node = @tree.node(current)
+            snapshot = node.freqs.map { |entry| [entry.symbol, entry.freq] }
+            active = snapshot.reject { |symbol, _| excluded[symbol] }
+
+            if active.empty?
+              nxt = node.suffix
+              break if nxt == ContextTree::NULL || nxt == current
+
+              current = nxt
+              next
+            end
+
+            weight = active.sum { |_, freq| freq }
+            remaining = weight + [node.escape_freq, 1].max
+            found = nil
+            active.each do |(symbol, freq)|
+              prob = PPMd7.scaled_prob(freq, remaining)
+              if dec.decode_bit(prob)
+                found = symbol
+                break
+              end
+              remaining -= freq
+            end
+
+            if found
+              resolved = found
+              break
+            end
+
+            snapshot.each { |pair| excluded[pair[0]] = true }
+            node.escape_freq += 1
+            nxt = node.suffix
+            break if nxt == ContextTree::NULL || nxt == current
+
+            current = nxt
+          end
+
+          byte = if resolved
+                   resolved
+                 else
+                   value = 0
+                   8.times do |i|
+                     bit = dec.decode_bit(PROB_SCALE / 2)
+                     value |= 1 << (7 - i) if bit
+                   end
+                   value
+                 end
+
+          learn(byte)
+          byte
         end
 
         private
 
-        # Validate initialization parameters
-        #
-        # @param max_order [Integer] Maximum context order
-        # @param mem_size [Integer] Memory size
-        # @return [void]
-        # @raise [ArgumentError] If parameters are invalid
-        def validate_parameters(max_order, mem_size)
-          unless max_order.between?(MIN_ORDER, MAX_ORDER)
-            raise ArgumentError,
-                  "max_order must be between #{MIN_ORDER} and #{MAX_ORDER}"
-          end
+        # The current context, most recent byte first, up to the order.
+        def context_bytes
+          return [] if @history_len.zero?
 
-          return if mem_size.between?(MIN_MEM_SIZE, MAX_MEM_SIZE)
-
-          raise ArgumentError,
-                "mem_size must be between #{MIN_MEM_SIZE} and " \
-                "#{MAX_MEM_SIZE}"
+          take = [@max_order, @history_len].min
+          cap = @history.length
+          Array.new(take) { |i| @history[(@head + cap - 1 - i) % cap] }
         end
 
-        # Initialize root context with all possible symbols
-        #
-        # The root context (order -1) contains all 256 possible
-        # byte values with equal frequency. This ensures we can
-        # always encode any symbol.
-        #
-        # @return [void]
-        def initialize_root_context
-          ALPHABET_SIZE.times do |symbol|
-            @root_context.add_symbol(symbol, 1)
-          end
-        end
+        # Record +byte+ in every suffix context of the current history
+        # and advance the history ring.
+        def learn(byte)
+          @tree.add_to_all_suffixes(context_bytes, byte, @position)
+          @position += 1
+          return if @history.empty?
 
-        # Find context that contains the given symbol
-        #
-        # Searches from current context up through suffixes until
-        # finding one that has seen this symbol, or reaching root.
-        #
-        # @param symbol [Integer, nil] Symbol to find
-        # @return [Context, nil] Context containing symbol or nil
-        def find_context_with_symbol(symbol)
-          return nil if symbol.nil?
-
-          context = @current_context
-          while context
-            return context if context.find_symbol(symbol)
-
-            context = context.suffix
-          end
-
-          nil
-        end
-
-        # Calculate cumulative frequency up to (but not including) symbol
-        #
-        # @param context [Context] The context
-        # @param symbol [Integer] The symbol
-        # @return [Integer] Cumulative frequency
-        def cumulative_frequency(context, symbol)
-          cum_freq = 0
-          context.states.each do |sym, state|
-            break if sym >= symbol
-
-            cum_freq += state.freq
-          end
-          cum_freq
-        end
-
-        # Calculate cumulative frequency for escape symbol
-        #
-        # The escape symbol comes after all regular symbols in the
-        # frequency range.
-        #
-        # @param context [Context] The context
-        # @return [Integer] Cumulative frequency for escape
-        def escape_cumulative_frequency(context)
-          context.sum_freq
-        end
-
-        # Update current context after processing a symbol
-        #
-        # This maintains the context chain, creating new contexts
-        # as needed to extend the order.
-        #
-        # @param symbol [Integer] Symbol that was processed
-        # @return [void]
-        def update_current_context(symbol)
-          # Add to context history
-          @context_history.push(symbol)
-
-          # Limit history to max order
-          @context_history.shift if @context_history.size > @max_order
-
-          # Find or create context for new history
-          @current_context = find_or_create_context(@context_history)
-        end
-
-        # Find or create a context for the given symbol sequence
-        #
-        # @param sequence [Array<Integer>] Sequence of symbols
-        # @return [Context] The context for this sequence
-        def find_or_create_context(sequence)
-          return @root_context if sequence.empty?
-
-          # Start from root and build up context chain
-          context = @root_context
-          sequence.each_with_index do |_symbol, index|
-            suffix = index.zero? ? @root_context : context
-            order = index
-            context = Context.new(order, suffix)
-          end
-
-          context
+          @history[@head] = byte
+          @head = (@head + 1) % @history.length
+          @history_len += 1 if @history_len < @history.length
         end
       end
     end

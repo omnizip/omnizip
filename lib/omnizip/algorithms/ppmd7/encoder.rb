@@ -9,13 +9,13 @@
 # and/or sell copies of the Software, and to permit persons to whom the
 # Software is furnished to do so, subject to the following conditions:
 #
-# The above copyright notice and this permission notice shall be included in
-# all copies or substantial portions of the Software.
+# The above copyright notice and this permission notice shall be included
+# in all copies or substantial portions of the Software.
 #
 # THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 # IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL
+# THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
 # FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 # DEALINGS IN THE SOFTWARE.
@@ -23,129 +23,21 @@
 module Omnizip
   module Algorithms
     class PPMd7 < Algorithm
-      # PPMd7 Encoder using range coding
-      #
-      # Encodes a stream of bytes using the PPMd7 prediction
-      # model combined with range encoding for arithmetic coding.
+      # Stream facade over Codec.compress: reads the whole input (the
+      # container carries its size), writes one container to +output+.
       class Encoder
-        attr_reader :model
+        attr_reader :max_order, :mem_size
 
-        # Initialize the encoder
-        #
-        # @param output [IO] Output stream for compressed data
-        # @param options [Hash] Encoding options
-        # @option options [Integer] :model_order Maximum context order
-        # @option options [Integer] :mem_size Memory size for model
+        # @param output [IO] receives the container bytes
+        # @param options [Hash] :model_order, :mem_size
         def initialize(output, options = {})
           @output = output
-          @model = Model.new(
-            options[:model_order] || Model::DEFAULT_ORDER,
-            options[:mem_size] || Model::DEFAULT_MEM_SIZE,
-          )
-          @range_encoder = LZMA::RangeEncoder.new(output)
+          @max_order = options[:model_order] || Model::DEFAULT_ORDER
+          @mem_size = options[:mem_size] || Model::DEFAULT_MEM_SIZE
         end
 
-        # Encode a stream of bytes
-        #
-        # Reads from input, compresses using PPMd7 model,
-        # and writes to output stream.
-        #
-        # @param input [IO] Input stream to compress
-        # @return [void]
         def encode_stream(input)
-          while (byte = input.getbyte)
-            encode_symbol(byte)
-          end
-
-          # Flush encoder
-          @range_encoder.flush
-        end
-
-        private
-
-        # Encode a single symbol using the model
-        #
-        # Uses the model to get probability information and
-        # encodes using range coding. Handles escapes if symbol
-        # is not in current context.
-        #
-        # @param symbol [Integer] The byte to encode (0-255)
-        # @return [void]
-        def encode_symbol(symbol)
-          prob = @model.get_symbol_probability(symbol)
-
-          encode_range(
-            prob[:cumulative_freq],
-            prob[:freq],
-            prob[:total_freq],
-          )
-          if prob[:escape]
-            # Encode escape and try shorter context
-            # Recursively encode in shorter context
-            encode_with_escape(symbol)
-          else
-            # Encode symbol directly
-          end
-
-          # Update model
-          @model.update(symbol)
-        end
-
-        # Encode with escape handling
-        #
-        # When a symbol isn't in the current context, we encode
-        # an escape and retry with a shorter context.
-        #
-        # @param symbol [Integer] Symbol to encode
-        # @return [void]
-        def encode_with_escape(symbol)
-          # Try encoding in root context (always succeeds)
-          # This is a simplified version - full PPMd would
-          # walk through progressively shorter contexts
-          root_prob = get_root_probability(symbol)
-          encode_range(
-            root_prob[:cumulative_freq],
-            root_prob[:freq],
-            root_prob[:total_freq],
-          )
-        end
-
-        # Get probability from root context
-        #
-        # The root context always contains all symbols.
-        #
-        # @param symbol [Integer] Symbol to look up
-        # @return [Hash] Probability information
-        def get_root_probability(symbol)
-          context = @model.root_context
-          state = context.find_symbol(symbol)
-
-          cum_freq = 0
-          context.states.each do |sym, st|
-            break if sym >= symbol
-
-            cum_freq += st.freq
-          end
-
-          {
-            cumulative_freq: cum_freq,
-            freq: state.freq,
-            total_freq: context.total_freq,
-          }
-        end
-
-        # Encode a range for the symbol
-        #
-        # Uses proper range coding to encode the symbol based on
-        # its frequency distribution in the current context.
-        #
-        # @param cum_freq [Integer] Cumulative frequency
-        # @param freq [Integer] Symbol frequency
-        # @param total_freq [Integer] Total frequency
-        # @return [void]
-        def encode_range(cum_freq, freq, total_freq)
-          # Use proper range encoding (not direct bits)
-          @range_encoder.encode_freq(cum_freq, freq, total_freq)
+          @output.write(Codec.compress(input.read, @max_order, @mem_size))
         end
       end
     end

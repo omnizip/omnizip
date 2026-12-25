@@ -59,11 +59,12 @@ Gem::Specification.new do |spec|
   # OMNIZIP_BINDING=ffi).
   spec.add_dependency "ffi", "~> 1.17.4"
   spec.add_dependency "fractor", "~> 0.1.11"
-  # The 0.8 line is required, not a preference: before 0.8 the :symbol
-  # attribute type is unregistered and `default:` lambdas are evaluated
-  # against the class, so ConversionOptions and ParallelOptions both fail
-  # to build. Floored at the latest patch of the line.
-  spec.add_dependency "lutaml", "~> 0.12.0"
+  # Lutaml::Model backs Omnizip::Models and the format specifications.
+  # 0.12.29 is the first release whose schema metadata is Ractor-shareable
+  # (earlier releases keep it in class instance variables and Proc
+  # defaults, so every model raises Ractor::IsolationError in a worker);
+  # before 0.8 the :symbol attribute type is unregistered as well.
+  spec.add_dependency "lutaml", "~> 0.12.29"
   spec.add_dependency "marcel", "~> 2.1.0"
   # Build/runtime dependency of the native extensions (extconf requires
   # rb_sys/mkmf at source-gem install time).

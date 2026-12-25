@@ -105,6 +105,7 @@ module Omnizip
         autoload :Dispatcher, "omnizip/formats/rar/compression/dispatcher"
         module PPMd
           autoload :Context, "omnizip/formats/rar/compression/ppmd/context"
+          autoload :Model, "omnizip/formats/rar/compression/ppmd/model"
           autoload :Decoder, "omnizip/formats/rar/compression/ppmd/decoder"
           autoload :Encoder, "omnizip/formats/rar/compression/ppmd/encoder"
         end

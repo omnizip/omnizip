@@ -9,17 +9,21 @@ module Omnizip
     # other type — and every flow without it, on non-CRuby engines, or
     # with OMNIZIP_NESTED_PURE_RUBY=1 — falls back to the pure-Ruby extractors.
     #
+    # The extension marks itself Ractor-safe at init, so worker Ractors use
+    # it too (every call works on caller-owned buffers; the engine keeps no
+    # shared state).
+    #
     # The magnus extension defines the Omnizip::Extraction::Native module itself —
     # this file only REOPENS it for the availability probe, so load
     # order never matters.
     module Native
       class << self
-        # Whether the Rust engine is loaded and usable. Probed once.
+        # Whether the Rust engine is loaded and usable. Probed once per
+        # Ractor.
         # OMNIZIP_NESTED_PURE_RUBY=1 forces the pure-Ruby extractors at
         # runtime, exactly as the build-time gate skips the extension.
         def available?
           return false if ENV["OMNIZIP_NESTED_PURE_RUBY"] == "1"
-          return false unless Omnizip::Context.main?
 
           Omnizip.context.memo(self, :available) { probe }
         end
@@ -34,16 +38,27 @@ module Omnizip
         private
 
         def probe
+          # Loaded already — by preload_for_ractor! or an earlier probe in
+          # this Ractor. A worker Ractor on Ruby 3.3 cannot require.
+          return true if loaded?
+
           require_native
-          defined?(Omnizip::Extraction::Native.extract) ? true : false
-        rescue LoadError
+          loaded?
+        rescue LoadError, StandardError
+          # No binary for this ABI, a skipped build, or an un-preloaded
+          # Ruby 3.3 worker: the pure-Ruby extractors take over.
           false
         end
 
+        def loaded?
+          !defined?(Omnizip::Extraction::Native.extract).nil?
+        end
+
+        # Cross-built platform gems stage one binary per Ruby ABI
+        # (lib/omnizip/extraction/<major.minor>/nested_native.so); source
+        # installs compile a single binary directly under
+        # lib/omnizip/extraction/.
         def require_native
-          # Cross-built platform gems stage one binary per Ruby ABI
-          # (lib/nested/<major>.<minor>/nested_native.so); source
-          # installs compile a single binary directly under lib/nested/.
           abi = RUBY_VERSION.split(".")[0, 2].join(".")
           require "omnizip/extraction/#{abi}/nested_native"
         rescue LoadError

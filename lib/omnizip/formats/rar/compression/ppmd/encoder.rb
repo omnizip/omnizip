@@ -41,7 +41,9 @@ module Omnizip
           # - Manage encoder state and context
           # - Transform original bytes to compressed bits
           # - Maintain synchronized model state (matches decoder)
-          class Encoder < Omnizip::Algorithms::PPMd7::Encoder
+          class Encoder
+            attr_reader :model
+
             # RAR variant H specific constants
             RAR_MAX_ORDER = 16
             RAR_MIN_ORDER = 2
@@ -120,7 +122,7 @@ module Omnizip
             #
             # @param max_order [Integer] Maximum context order
             # @param memory_size [Integer] Memory size in bytes
-            # @return [Omnizip::Algorithms::PPMd7::Model] Initialized model
+            # @return [Model] Initialized model
             def initialize_rar_model(max_order, memory_size)
               # Validate RAR parameters
               unless max_order.between?(RAR_MIN_ORDER, RAR_MAX_ORDER)
@@ -129,9 +131,7 @@ module Omnizip
                       "#{RAR_MAX_ORDER}"
               end
 
-              # Create model with RAR parameters
-              # Note: Using PPMd7::Model as base, but with RAR contexts
-              Omnizip::Algorithms::PPMd7::Model.new(max_order, memory_size)
+              Omnizip::Formats::Rar::Compression::PPMd::Model.new(max_order, memory_size)
             end
 
             # Encode a single symbol using RAR variant H

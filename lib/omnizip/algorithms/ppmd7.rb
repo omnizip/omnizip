@@ -30,13 +30,20 @@ module Omnizip
     # algorithm that excels at text compression. It uses context-based
     # prediction to achieve high compression ratios on text files.
     #
-    # This implementation follows the PPMd7 specification as used in 7-Zip.
+    # The pure-Ruby tier is a faithful port of the Rust engine's model
+    # (omnizip-rs `ppmd::ppmd7`): same context tree, same arithmetic
+    # coder, same container — so both tiers produce identical bytes and
+    # each decodes the other's streams.
     class PPMd7 < Algorithm
       # Nested classes - autoloaded
       autoload :Constants, "omnizip/algorithms/ppmd7/constants"
       autoload :SymbolState, "omnizip/algorithms/ppmd7/symbol_state"
       autoload :Context, "omnizip/algorithms/ppmd7/context"
+      autoload :ContextTree, "omnizip/algorithms/ppmd7/context_tree"
+      autoload :ArithEncoder, "omnizip/algorithms/ppmd7/arith_coder"
+      autoload :ArithDecoder, "omnizip/algorithms/ppmd7/arith_coder"
       autoload :Model, "omnizip/algorithms/ppmd7/model"
+      autoload :Codec, "omnizip/algorithms/ppmd7/codec"
       autoload :Encoder, "omnizip/algorithms/ppmd7/encoder"
       autoload :Decoder, "omnizip/algorithms/ppmd7/decoder"
 
@@ -60,8 +67,8 @@ module Omnizip
       # @param input [IO, String] Input data to compress
       # @param output [IO, String] Output for compressed data
       # @param options [Hash] Compression options
-      # @option options [Integer] :model_order Context order (2-16)
-      # @option options [Integer] :mem_size Memory size
+      # @option options [Integer] :model_order Context order (1-16)
+      # @option options [Integer] :mem_size Memory size (node arena budget, bytes)
       # @return [void]
       def compress(input, output, options = {})
         input = prepare_input(input)
@@ -70,16 +77,12 @@ module Omnizip
         order = options[:model_order] || PPMd7::Model::DEFAULT_ORDER
         mem = options[:mem_size] || PPMd7::Model::DEFAULT_MEM_SIZE
 
-        # The tier is the authority: Rust's PPMd (the reference-grade
-        # port) frames order/size in-band; params travel in the codec
-        # name. The pure-Ruby encoder writes a stream neither decoder
-        # reads (verified: even 5 bytes fail to round-trip), so the
-        # Ruby path refuses instead of emitting corrupt output.
+        # Rust is the authority (the validated port, routed by the codec
+        # name); the pure-Ruby codec is the same model, so the fallback
+        # produces the same container.
         output.write(
           Backends.compress("ppmd7:o#{order}:m#{mem}", data, order) do
-            raise Omnizip::RustBackendRequiredError,
-                  "PPMd7 compression needs the omnizip Rust engine (a platform " \
-                  "gem, or the main Ractor); the pure-Ruby tier cannot encode it"
+            Codec.compress(data, order, mem)
           end,
         )
       end
@@ -89,8 +92,8 @@ module Omnizip
       # @param input [IO, String] Compressed input data
       # @param output [IO, String] Output for decompressed data
       # @param options [Hash] Decompression options
-      # @option options [Integer] :model_order Context order (2-16)
-      # @option options [Integer] :mem_size Memory size
+      # @option options [Integer] :model_order Context order (1-16)
+      # @option options [Integer] :mem_size Memory size (node arena budget, bytes)
       # @return [void]
       def decompress(input, output, options = {})
         input = prepare_input(input)
@@ -102,8 +105,8 @@ module Omnizip
         result = Backends.decompress(
           "ppmd7:o#{order}:m#{mem}", compressed, Backends::UNKNOWN_LENGTH
         ) do
-          decoder = PPMd7::Decoder.new(StringIO.new(compressed), options)
-          decoder.decode_stream
+          # The container carries its own size and order.
+          Codec.decompress(compressed, nil, mem)
         end
         output.write(result)
       end

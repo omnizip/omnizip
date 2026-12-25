@@ -16,6 +16,17 @@ use omnizip::microsoft::{kwaj, oab, szdd};
 use omnizip::microsoft::{Cabinet, Format};
 use std::path::Path;
 
+// `ruby/internal/intern/load.h`: marks the extension being initialized
+// Ractor-safe, so its classes and methods are callable from non-main
+// Ractors. Every function bound below works on caller-owned buffers and
+// keeps no shared state, so the flag is accurate. Must be called inside
+// the extension's init function.
+//
+// SAFETY: the call only flips the loader's flag for this extension.
+unsafe extern "C" {
+    fn rb_ext_ractor_safe(flag: bool);
+}
+
 /// A parsed cabinet wrapped for Ruby.
 #[wrap(class = "Omnizip::Formats::Native::Cabinet", free_immediately)]
 struct RCabinet(Cabinet);
@@ -188,6 +199,9 @@ impl RCabinet {
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
+    // SAFETY: see the declaration above — runs inside this extension's init.
+    unsafe { rb_ext_ractor_safe(true) };
+
     // Idempotent: when the Ruby omnizip gem has already defined the
     // namespace, the native surface lands under it as
     // Omnizip::Formats::Native.

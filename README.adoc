@@ -119,9 +119,13 @@ Ractor's `Omnizip::Context` (`Omnizip.context`). Contexts are per-Ractor
 and never shared across Ractors; a value crosses a Ractor boundary only
 when it is itself shareable (for example a frozen constant).
 
-Inside a Ractor use the pure-Ruby codec tier (the Fiddle and ffi bindings
-are not Ractor-safe, so the Rust FFI tier is main-Ractor only). On Ruby
-3.3 and earlier, resolve autoloads in the main Ractor before spawning:
+Every tier works inside a Ractor. The Rust engine binds per Ractor through
+the ffi gem (Fiddle's C extension is Ractor-unsafe, so the main Ractor uses
+Fiddle and worker Ractors use ffi; the cdylib keeps no shared state), the
+native extensions mark themselves Ractor-safe, and the pure-Ruby codecs —
+PPMd7 included, byte-identical to the engine — are always available. On
+Ruby 3.3 and earlier a worker Ractor cannot load code, so resolve
+everything on the main Ractor before spawning:
 
 [source,ruby]
 ----
@@ -135,14 +139,15 @@ end
 worker.value # .take on Ruby 3.x
 ----
 
-Format-spec and model loading inside a Ractor require lutaml-model
-0.12.29 or newer. Registrations and configuration changes made inside a
-Ractor apply to that Ractor only. Format plugins (`omnizip/formats/plugins`)
-are discovered and loaded by `Omnizip.preload_for_ractor!` on the main
-Ractor; call it on every Ruby version if you use plugins. PPMd
-compression needs the Rust engine and therefore the main Ractor — inside
-a worker Ractor it raises `Omnizip::RustBackendRequiredError` instead of
-producing output the decoder cannot read.
+`preload_for_ractor!` also discovers format plugins
+(`omnizip/formats/plugins`), loads the ffi binding, and requires the native
+extensions on the main Ractor — call it on every Ruby version if you use
+plugins or want Ruby 3.3 workers to reach the native tiers. Format-spec and
+model loading inside a Ractor need lutaml-model 0.12.29 or newer (the
+gemspec floor). Registrations and configuration changes made inside a
+Ractor apply to that Ractor only. PPMd8 is engine-only: without the cdylib
+it raises `Omnizip::RustBackendRequiredError` instead of producing output
+the decoder cannot read.
 
 == Documentation
 

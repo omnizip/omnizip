@@ -7,6 +7,16 @@
 use magnus::{function, prelude::*, Error, RArray, RString, Ruby};
 use omnizip::nested::walker::ExtractedFile;
 
+// `ruby/internal/intern/load.h`: marks the extension being initialized
+// Ractor-safe, so its methods are callable from non-main Ractors. The
+// walker works on caller-owned buffers and keeps no shared state, so
+// the flag is accurate. Must be called inside the extension's init.
+//
+// SAFETY: the call only flips the loader's flag for this extension.
+unsafe extern "C" {
+    fn rb_ext_ractor_safe(flag: bool);
+}
+
 fn error(err: impl std::fmt::Display) -> Error {
     let ruby = Ruby::get().expect("Ruby VM available in extension calls");
     Error::new(ruby.exception_runtime_error(), err.to_string())
@@ -50,6 +60,9 @@ fn extract_recursive(data: RString, source_name: String) -> Result<RArray, Error
 
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
+    // SAFETY: see the declaration above — runs inside this extension's init.
+    unsafe { rb_ext_ractor_safe(true) };
+
     // Idempotent: when the Ruby omnizip gem has already defined the
     // namespace, the native surface lands under it as
     // Omnizip::Extraction::Native.

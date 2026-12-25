@@ -3,100 +3,57 @@
 require "spec_helper"
 
 RSpec.describe Omnizip::Algorithms::PPMd7::Context do
-  describe "#initialize" do
-    it "creates a context with order and suffix" do
-      root = described_class.new(-1)
-      context = described_class.new(0, root)
-
-      expect(context.order).to eq(0)
-      expect(context.suffix).to eq(root)
-      expect(context.states).to be_empty
-    end
-
-    it "initializes with escape frequency" do
-      context = described_class.new(0)
-      expect(context.escape_freq).to eq(1)
-    end
+  it "starts empty with the initial escape frequency" do
+    node = described_class.new
+    expect(node.freqs).to be_empty
+    expect(node.total).to eq(0)
+    expect(node.escape_freq).to eq(Omnizip::Algorithms::PPMd7::Constants::INIT_ESCAPE_FREQ)
+    expect(node.suffix).to eq(described_class::NULL)
   end
 
-  describe "#add_symbol" do
-    let(:context) { described_class.new(0) }
+  it "records observations in insertion order and finds them back" do
+    node = described_class.new
+    node.add_observation(65)
+    node.add_observation(66)
+    node.add_observation(65)
 
-    it "adds a new symbol with frequency" do
-      state = context.add_symbol(65, 5)
-      expect(state.symbol).to eq(65)
-      expect(state.freq).to eq(5)
-      expect(context.sum_freq).to eq(5)
-    end
-
-    it "raises error for duplicate symbol" do
-      context.add_symbol(65)
-      expect { context.add_symbol(65) }.to raise_error(ArgumentError)
-    end
+    expect(node.freqs.map(&:symbol)).to eq([65, 66])
+    expect(node.freqs.map(&:freq)).to eq([2, 1])
+    expect(node.total).to eq(3)
+    expect(node.find_symbol(66)).to eq([1, 1])
+    expect(node.find_symbol(67)).to be_nil
+    expect(node.num_symbols).to eq(2)
   end
 
-  describe "#find_symbol" do
-    let(:context) { described_class.new(0) }
+  it "caps a symbol's frequency at u16 and the symbol list at the alphabet" do
+    node = described_class.new
+    70_000.times { node.add_observation(65) }
+    expect(node.freqs.first.freq).to be <= Omnizip::Algorithms::PPMd7::Constants::MAX_FREQ_STAT
 
-    it "finds existing symbol" do
-      context.add_symbol(65, 5)
-      state = context.find_symbol(65)
-      expect(state).not_to be_nil
-      expect(state.freq).to eq(5)
-    end
-
-    it "returns nil for non-existent symbol" do
-      expect(context.find_symbol(99)).to be_nil
-    end
+    full = described_class.new
+    300.times { |i| full.add_observation(i % 256) }
+    expect(full.num_symbols).to eq(256)
   end
 
-  describe "#update_symbol" do
-    let(:context) { described_class.new(0) }
+  it "rescales to half (minimum 1) when the total reaches the threshold" do
+    node = described_class.new
+    node.escape_freq = 9
+    3.times { node.add_observation(65) }
+    node.add_observation(66)
+    expect(node.total).to eq(4)
+    expect(node.freqs.map(&:freq)).to eq([3, 1])
 
-    it "increases symbol frequency" do
-      context.add_symbol(65, 1)
-      context.update_symbol(65, 3)
-      expect(context.find_symbol(65).freq).to eq(4)
-      expect(context.sum_freq).to eq(4)
-    end
-
-    it "does nothing for non-existent symbol" do
-      context.update_symbol(99)
-      expect(context.sum_freq).to eq(0)
-    end
+    node.rescale
+    expect(node.freqs.map(&:freq)).to eq([1, 1])
+    expect(node.total).to eq(2)
+    expect(node.escape_freq).to eq(4)
   end
 
-  describe "#total_freq" do
-    let(:context) { described_class.new(0) }
-
-    it "returns sum of frequencies plus escape" do
-      context.add_symbol(65, 10)
-      context.add_symbol(66, 20)
-      expect(context.total_freq).to eq(31) # 10 + 20 + 1 (escape)
-    end
-  end
-
-  describe "#root?" do
-    it "returns true for root context" do
-      root = described_class.new(-1, nil)
-      expect(root.root?).to be true
-    end
-
-    it "returns false for non-root context" do
-      root = described_class.new(-1, nil)
-      context = described_class.new(0, root)
-      expect(context.root?).to be false
-    end
-  end
-
-  describe "#num_symbols" do
-    let(:context) { described_class.new(0) }
-
-    it "returns number of distinct symbols" do
-      context.add_symbol(65)
-      context.add_symbol(66)
-      context.add_symbol(67)
-      expect(context.num_symbols).to eq(3)
-    end
+  it "links child contexts by byte" do
+    node = described_class.new
+    expect(node.child(7)).to eq(described_class::NULL)
+    node.children << [7, 42]
+    expect(node.child(7)).to eq(42)
+    expect(node.child(8)).to eq(described_class::NULL)
   end
 end

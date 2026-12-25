@@ -4,118 +4,139 @@ require "spec_helper"
 require "stringio"
 
 RSpec.describe Omnizip::Algorithms::PPMd7 do
-  let(:algorithm) { described_class.new }
+  let(:text) do
+    "The quick brown fox jumps over the lazy dog. " \
+    "Pack my box with five dozen liquor jugs." * 10
+  end
 
-  describe ".metadata" do
-    it "provides correct metadata" do
-      metadata = described_class.metadata
-      expect(metadata.name).to eq("ppmd7")
-      expect(metadata.description).to include("PPMd7")
-      expect(metadata.supports_streaming).to be true
+  # Forces the pure-Ruby tier for the describes that pin it.
+  def force_ruby_tier
+    previous = ENV.fetch("OMNIZIP_BACKEND", nil)
+    ENV["OMNIZIP_BACKEND"] = "ruby"
+    yield
+  ensure
+    ENV["OMNIZIP_BACKEND"] = previous
+  end
+
+  describe "pure-Ruby codec" do
+    around do |example|
+      force_ruby_tier { example.run }
+    end
+
+    let(:codec) { described_class::Codec }
+
+    it "round-trips text at every supported order" do
+      (1..16).each do |order|
+        compressed = codec.compress(text, order)
+        expect(codec.decompress(compressed, text.bytesize)).to eq(text)
+      end
+    end
+
+    it "round-trips empty, single-byte, all-256-value, binary and repetitive inputs" do
+      inputs = [
+        "",
+        "X",
+        (0..255).to_a.pack("C*"),
+        [0, 0, 0, 0, 0, 255].pack("C*") * 200,
+        "A" * 1000,
+        (0..20_000).map { |i| (i * 7919) % 251 }.pack("C*"),
+      ]
+      inputs.each do |data|
+        compressed = codec.compress(data, 4)
+        expect(codec.decompress(compressed, data.bytesize)).to eq(data)
+      end
+    end
+
+    it "writes the engine's container: magic, order, u32 LE size, bitstream" do
+      compressed = codec.compress("hello", 4)
+      expect(compressed.encoding).to eq(Encoding::BINARY)
+      expect(compressed.byteslice(0, 5)).to eq("PPMD\0".b)
+      expect(compressed.getbyte(5)).to eq(4)
+      expect(compressed.byteslice(6, 4).unpack1("V")).to eq(5)
+      expect(compressed.bytesize).to be > 10
+      expect(codec.compress("", 4).bytesize).to eq(10)
+    end
+
+    it "is deterministic" do
+      expect(codec.compress(text, 6)).to eq(codec.compress(text, 6))
+    end
+
+    it "compresses text below its size" do
+      expect(codec.compress(text, 6).bytesize).to be < text.bytesize / 4
+    end
+
+    it "rejects bad magic, truncation, size mismatches and orders outside 1..16" do
+      expect { codec.decompress("XXXXX\x06\x05\x00\x00\x00rest") }
+        .to raise_error(Omnizip::DecompressionError, /bad magic/)
+      expect { codec.decompress("PPMD") }
+        .to raise_error(Omnizip::DecompressionError, /too short/)
+      expect { codec.decompress(codec.compress("hello", 4), 10) }
+        .to raise_error(Omnizip::DecompressionError, /size mismatch/)
+      expect { codec.compress("hello", 0) }
+        .to raise_error(Omnizip::CompressionError, /order 0/)
+      expect { codec.compress("hello", 17) }
+        .to raise_error(Omnizip::CompressionError, /order 17/)
+    end
+
+    it "maps levels to orders the way the engine does" do
+      expect(codec.level_to_order(0)).to eq(2)
+      expect(codec.level_to_order(6)).to eq(4)
+      expect(codec.level_to_order(12)).to eq(6)
+      expect(codec.level_to_order(22)).to eq(8)
     end
   end
 
-  describe "basic functionality" do
-    it "can create encoder and decoder" do
-      output = StringIO.new(String.new(encoding: Encoding::BINARY))
-      encoder = described_class::Encoder.new(output)
-      expect(encoder).not_to be_nil
-      expect(encoder.model).not_to be_nil
+  describe "facade on the pure-Ruby tier" do
+    around do |example|
+      force_ruby_tier { example.run }
     end
 
-    it "model has proper initialization" do
-      encoder = described_class::Encoder.new(
-        StringIO.new(String.new(encoding: Encoding::BINARY)),
-      )
-      expect(encoder.model.max_order).to eq(6)
-      expect(encoder.model.root_context.num_symbols).to eq(256)
-    end
-  end
-
-  describe "context management" do
-    it "maintains context tree structure" do
-      model = described_class::Model.new(4)
-      expect(model.root_context.root?).to be true
-      expect(model.current_context).to eq(model.root_context)
+    it "round-trips through .compress / .decompress with options" do
+      compressed = described_class.compress(text, model_order: 6, mem_size: 1 << 24)
+      expect(compressed.byteslice(0, 5)).to eq("PPMD\0".b)
+      expect(described_class.decompress(compressed, model_order: 6, mem_size: 1 << 24))
+        .to eq(text)
     end
 
-    it "updates contexts after symbols" do
-      model = described_class::Model.new(4)
-      model.current_context
-      model.update(65)
-      # Context should change after update
-      expect(model.current_context).not_to be_nil
+    it "round-trips through the streaming Encoder and Decoder" do
+      output = StringIO.new(+"")
+      described_class::Encoder.new(output, model_order: 4).encode_stream(StringIO.new(text))
+      decoded = described_class::Decoder.new(StringIO.new(output.string)).decode_stream
+      expect(decoded).to eq(text)
     end
   end
 
-  describe "probability predictions" do
-    it "provides probability for all symbols in root" do
-      model = described_class::Model.new(4)
-      prob = model.get_symbol_probability(65)
-      expect(prob).to be_a(Hash)
-      expect(prob[:freq]).to be > 0
-      expect(prob[:total_freq]).to be > 0
-    end
-  end
-
-  describe "encoder and decoder synchronization" do
-    it "encoder uses proper range encoding" do
-      output = StringIO.new(String.new(encoding: Encoding::BINARY))
-      encoder = described_class::Encoder.new(output)
-
-      # Verify encoder has range_encoder
-      expect(encoder.instance_variable_get(:@range_encoder)).not_to be_nil
+  describe "parity with the Rust engine" do
+    before do
+      skip "no cdylib loaded" unless Omnizip::Implementations::Rust::Library.available?
     end
 
-    it "decoder uses proper range decoding" do
-      input = StringIO.new("dummy data")
-      decoder = described_class::Decoder.new(input)
+    let(:engine) { Omnizip::Implementations::Rust::Library.instance }
 
-      # Verify decoder has range_decoder
-      expect(decoder.instance_variable_get(:@range_decoder)).not_to be_nil
-    end
-  end
-
-  describe "range coding" do
-    it "encode_freq and decode_freq are synchronized" do
-      # Test that encoder and decoder use matching range coding
-      test_symbol = 0x48 # 'H'
-
-      # Create model and get probability
-      model = described_class::Model.new(4)
-      prob = model.get_symbol_probability(test_symbol)
-
-      expect(prob[:cumulative_freq]).to be >= 0
-      expect(prob[:freq]).to be > 0
-      expect(prob[:total_freq]).to be > prob[:freq]
-    end
-
-    it "handles escape encoding correctly" do
-      model = described_class::Model.new(4)
-
-      # Root context should have all 256 symbols, so no escape needed
-      prob = model.get_symbol_probability(0x00)
-      expect(prob[:escape]).to be false
-
-      prob = model.get_symbol_probability(0xFF)
-      expect(prob[:escape]).to be false
-    end
-  end
-
-  describe "model configuration" do
-    it "accepts custom order" do
-      model = described_class::Model.new(8)
-      expect(model.max_order).to eq(8)
+    it "emits byte-identical containers and each tier decodes the other's" do
+      inputs = [
+        text,
+        (0..255).to_a.pack("C*"),
+        [0, 0, 0, 0, 0, 255].pack("C*") * 200,
+        "A" * 1000,
+      ]
+      orders = [2, 4, 6, 8]
+      inputs.each do |data|
+        orders.each do |order|
+          name = "ppmd7:o#{order}:m#{1 << 24}"
+          ruby = described_class::Codec.compress(data, order, 1 << 24)
+          rust = engine.compress(name, data, order)
+          expect(ruby).to eq(rust), "Ruby and Rust PPMd7 differ (order #{order}, #{data.bytesize} B)"
+          expect(engine.decompress(name, ruby, data.bytesize)).to eq(data)
+          expect(described_class::Codec.decompress(rust, data.bytesize, 1 << 24)).to eq(data)
+        end
+      end
     end
 
-    it "accepts custom memory size" do
-      model = described_class::Model.new(6, 32 * 1024 * 1024)
-      expect(model.instance_variable_get(:@mem_size)).to eq(32 * 1024 * 1024)
-    end
-
-    it "raises error for invalid order" do
-      expect { described_class::Model.new(0) }.to raise_error(ArgumentError)
-      expect { described_class::Model.new(100) }.to raise_error(ArgumentError)
+    it "routes the facade through the engine on the main Ractor and still round-trips" do
+      compressed = described_class.compress(text)
+      expect(Omnizip::Backends.for("ppmd7", :encode).to_s).to eq("Omnizip::Backends::RustBackend")
+      expect(described_class.decompress(compressed)).to eq(text)
     end
   end
 end

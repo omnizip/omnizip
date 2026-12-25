@@ -121,20 +121,70 @@ RSpec.describe "Ractor compatibility" do
     ).to be(false)
   end
 
-  it "uses the pure-Ruby backend in a Ractor because FFI bindings are not Ractor-safe" do
-    result = ractor_value(Ractor.new do
+  it "binds the Rust engine through the ffi gem in a Ractor when the cdylib is present" do
+    Omnizip.preload_for_ractor!
+    main_available = Omnizip::Implementations::Rust::Library.available?
+    data = "ractable payload " * 40
+
+    result = ractor_value(Ractor.new(data) do |payload|
+      lib = Omnizip::Implementations::Rust::Library.instance
       [
-        Omnizip::Implementations::Rust::Library.instance,
+        lib&.class&.name,
         Omnizip::Backends.for("deflate", :encode).to_s,
         Omnizip::Algorithms::Deflate.decompress(
-          Omnizip::Algorithms::Deflate.compress("ractable payload " * 40),
-        ) == "ractable payload " * 40,
+          Omnizip::Algorithms::Deflate.compress(payload),
+        ) == payload,
+        lib&.compress("deflate", payload, 6),
       ]
     end)
 
-    expect(result[0]).to be_nil
-    expect(result[1]).to eq("Omnizip::Backends::RubyBackend")
     expect(result[2]).to be(true)
+    if main_available
+      expect(result[0]).to eq("Omnizip::Implementations::Rust::FfiLibrary")
+      expect(result[1]).to eq("Omnizip::Backends::RustBackend")
+      # Same engine, same input: the Ractor's bytes match the main Ractor's.
+      expect(result[3]).to eq(
+        Omnizip::Implementations::Rust::Library.instance.compress("deflate", data, 6),
+      )
+    else
+      expect(result[0]).to be_nil
+      expect(result[1]).to eq("Omnizip::Backends::RubyBackend")
+    end
+  end
+
+  it "uses the Ractor-safe native extensions in a Ractor when they are present" do
+    Omnizip.preload_for_ractor!
+    nested = Omnizip::Extraction::Native.available?
+    microsoft = Omnizip::Formats::Native.available?
+
+    result = ractor_value(Ractor.new(nested) do |native|
+      [
+        Omnizip::Extraction::Native.available?,
+        Omnizip::Formats::Native.available?,
+        native ? Omnizip::Extraction::Native.detect("PK\x03\x04".b) : nil,
+      ]
+    end)
+
+    expect(result[0]).to eq(nested)
+    expect(result[1]).to eq(microsoft)
+
+    next unless nested
+
+    expect(result[2]).to eq("zip")
+
+    Dir.mktmpdir("omnizip-ractor-native") do |dir|
+      src = File.join(dir, "a.txt")
+      zip = File.join(dir, "a.zip")
+      File.binwrite(src, "native payload " * 10)
+      Omnizip.compress_file(src, zip, format: :zip)
+      claims = File.binread(zip)
+
+      extracted = ractor_value(Ractor.new(claims) do |bytes|
+        Omnizip::Extraction::Native.extract(bytes, "a.zip").map { |path, _| path }
+      end)
+
+      expect(extracted).to eq(["a.txt"])
+    end
   end
 
   it "runs archive convenience operations in a Ractor" do
@@ -247,15 +297,16 @@ RSpec.describe "Ractor compatibility" do
     expect(ractor_value(Ractor.new { Omnizip::Parallel.name })).to eq("Omnizip::Parallel")
   end
 
-  it "refuses PPMd7 compression in a Ractor instead of emitting corrupt output" do
-    result = ractor_value(Ractor.new do
-      Omnizip::Algorithms::PPMd7.compress("payload " * 20)
-      :compressed
-    rescue Omnizip::RustBackendRequiredError
-      :refused
+  it "compresses PPMd7 in a Ractor on the pure-Ruby port or the engine" do
+    payload = "payload " * 20
+    Omnizip.preload_for_ractor!
+
+    result = ractor_value(Ractor.new(payload) do |data|
+      compressed = Omnizip::Algorithms::PPMd7.compress(data)
+      [compressed.byteslice(0, 5), Omnizip::Algorithms::PPMd7.decompress(compressed) == data]
     end)
 
-    expect(result).to eq(:refused)
+    expect(result).to eq(["PPMD\0".b, true])
   end
 
   it "publishes runtime read-only content from the main Ractor to every Ractor" do

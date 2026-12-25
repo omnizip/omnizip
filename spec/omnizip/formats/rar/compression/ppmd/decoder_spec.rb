@@ -9,7 +9,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
       decoder = described_class.new(input)
 
       expect(decoder).to be_a(described_class)
-      expect(decoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+      expect(decoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
     end
 
     it "accepts custom model order" do
@@ -24,7 +24,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
       # RAR uses memory size in MB, should convert to bytes
       decoder = described_class.new(input, mem_size: 32)
 
-      expect(decoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+      expect(decoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
     end
 
     it "raises error for invalid model order (too low)" do
@@ -45,15 +45,12 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
   end
 
   describe "#decode_stream" do
-    let(:encoder) { Omnizip::Algorithms::PPMd7::Encoder.new(output) }
+    let(:encoder) { Omnizip::Formats::Rar::Compression::PPMd::Encoder.new(output) }
     let(:output) { StringIO.new(String.new(encoding: Encoding::BINARY)) }
 
     context "with simple text data" do
       it "decodes short text" do
-        # Use PPMd7 encoder for temporary compatibility testing
-        # This will be replaced with RAR-specific encoder in Phase 2
-        "test"
-        Omnizip::Algorithms::PPMd7::Encoder.new(output)
+        encoder
 
         # For now, skip encoding test until we have proper integration
         # This is a placeholder for future RAR archive compatibility
@@ -71,7 +68,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
         decoder = described_class.new(input)
 
         # Test decoder exists and is properly initialized
-        expect(decoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+        expect(decoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
       end
     end
 
@@ -107,7 +104,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
         # 16 MB in RAR terms should create appropriate model
         decoder = described_class.new(input, mem_size: 16)
 
-        expect(decoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+        expect(decoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
       end
     end
 
@@ -138,9 +135,9 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
     end
   end
 
-  describe "integration with PPMd7 base class" do
-    it "inherits from PPMd7::Decoder" do
-      expect(described_class.ancestors).to include(
+  describe "self-contained RAR variant H classes" do
+    it "no longer inherits the Rust-parity PPMd7::Decoder" do
+      expect(described_class.ancestors).not_to include(
         Omnizip::Algorithms::PPMd7::Decoder,
       )
     end
@@ -149,7 +146,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
       input = StringIO.new
       decoder = described_class.new(input)
 
-      expect(decoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+      expect(decoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
     end
 
     it "uses LZMA::RangeDecoder for bit decoding" do
@@ -191,7 +188,7 @@ RSpec.describe Omnizip::Formats::Rar::Compression::PPMd::Decoder do
       decoder = described_class.new(input, mem_size: 1) # 1 MB
 
       # Should initialize without excessive memory
-      expect(decoder.model).to be_a(Omnizip::Algorithms::PPMd7::Model)
+      expect(decoder.model).to be_a(Omnizip::Formats::Rar::Compression::PPMd::Model)
     end
 
     it "supports large model orders efficiently" do
