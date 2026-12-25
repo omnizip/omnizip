@@ -64,7 +64,9 @@ Gem::Specification.new do |spec|
   # (earlier releases keep it in class instance variables and Proc
   # defaults, so every model raises Ractor::IsolationError in a worker);
   # before 0.8 the :symbol attribute type is unregistered as well.
-  spec.add_dependency "lutaml", "~> 0.12.29"
+  # 0.12.47 is the first release with Ruby 4.1 platform gems, so Ruby 4.1
+  # installs get a precompiled lutaml instead of a source build (#232).
+  spec.add_dependency "lutaml", "~> 0.12.47"
   spec.add_dependency "marcel", "~> 2.1.0"
   # Build/runtime dependency of the native extensions (extconf requires
   # rb_sys/mkmf at source-gem install time).
