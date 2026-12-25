@@ -42,7 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Ruby 4.1.0 final support: `lutaml` is floored at `~> 0.12.47`, the
   first release with Ruby 4.1 platform gems (so 4.1 installs compile
   nothing), and `shipped-audit` now also audits the published platform
-  gem on Ruby 4.1 (x86_64-linux and arm64-darwin) (#232).
+  gem on Ruby 4.1 (x86_64-linux and arm64-darwin) (#232). Superseded the
+  same day — see Fixed: 0.12.47's 4.1 platform gems abort on 4.1.0 final.
 - `lutaml` is floored at `~> 0.12.29`: earlier releases keep schema
   metadata in class instance variables and Proc defaults, so every
   `Omnizip::Models` class and format specification raised
@@ -54,6 +55,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   surface. RAR `METHOD_BEST` behaviour is unchanged.
 
 ### Fixed
+- Ruby 4.1.0 final crashes through `lutaml` 0.12.47: its Ruby 4.1
+  platform gems were cross-built from the dock image's 4.1.0-preview1
+  (ABI 5), and a release Ruby compiles no ABI gate, so on 4.1.0 final the
+  native plan lane loads and segfaults in `register_plan` (reproduced on
+  the CI matrix and locally on 4.1.0). The gemspec now excludes 0.12.47
+  (`>= 0.12.29`, `!= 0.12.47`): Ruby 4.1 resolves lutaml's source gem,
+  which compiles against the running Ruby or installs no-op without a
+  toolchain. The installed-gem audit asserts the native engines only for
+  ABIs the installed gem actually ships a bundle for (or compiled at
+  install), so the Ruby 4.1 legs audit the cdylib tier and pure-Ruby
+  readers honestly while the cross-gem set stays 3.2–4.0 (#236).
 - Platform gems no longer ship a `4.1/` native bundle built against the
   dock image's Ruby 4.1.0-preview1: its embedded `ruby_abi_version` is
   rejected by 4.1.0-preview2 and final ("incompatible ABI version of
