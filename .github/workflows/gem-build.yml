@@ -104,16 +104,13 @@ jobs:
       # map and reject 4.1).
       #
       # 4.1.0 is deliberately NOT in RUBY_CC_VERSION: the
-      # `docker-rake-compiler-dock-1.13` image (built 2026-12-07) carries
-      # 4.1.0-preview1 (ABI 5). 4.1.0-preview2 rejects such a bundle
-      # ("incompatible ABI version of binary"), but a RELEASE Ruby compiles
-      # no ABI gate: on 4.1.0 final the bundle loads and aborts on first
-      # use ("dyld: missing symbol called", #236). No 4.1/ bundle is better
-      # than a crashing one: Ruby 4.1 users get the cdylib tier and the
-      # pure-Ruby readers. Add "4.1.0" back — and move to the stable image
-      # tag — once rake-compiler-dock ships 4.1.0 final (tracked in
-      # rake-compiler/rake-compiler-dock#222, PR #226, v1.13.0), then
-      # rebuild the platform gems and let the strict 4.1 audit leg prove it.
+      # `docker-rake-compiler-dock-1.13` image carries 4.1.0-preview1,
+      # whose embedded ruby_abi_version is rejected by 4.1.0-preview2 and
+      # final ("incompatible ABI version of binary", #236). No 4.1/ bundle
+      # is better than an unloadable one: Ruby 4.1 users get the cdylib
+      # tier and the pure-Ruby readers. Add "4.1.0" here and rebuild the
+      # platform gems once the image (or a stable rb_sys dock) carries the
+      # released 4.1.0.
       - uses: oxidize-rb/actions/cross-gem@v1.5.0
         id: cross-gem
         env:
