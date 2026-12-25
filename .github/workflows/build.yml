@@ -102,7 +102,7 @@ jobs:
       # older resolutions (the standard-family crash needed a stale
       # standard-custom in vendor to reproduce). Fresh install from the
       # committed Gemfile constraints on every leg.
-      - uses: ruby/setup-ruby@master
+      - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: false
           ruby-version: ${{ matrix.ruby-version }}
@@ -153,7 +153,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: ruby/setup-ruby@master
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: jruby
           bundler-cache: false
