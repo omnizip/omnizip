@@ -208,7 +208,7 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - uses: ruby/setup-ruby@master
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.4"
 
@@ -314,7 +314,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: ruby/setup-ruby@master
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: jruby
           bundler-cache: false

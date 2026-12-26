@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Pure-Ruby TAR reader: consumes pax extended headers (`x` — `path`,
+  `linkpath`), GNU long names/links (`L`/`K`) and skips global (`g`)
+  headers, matching the Rust reader; metadata headers are no longer
+  listed as entries (#231).
 - Pure-Ruby PPMd7: a faithful port of the Rust engine's model
   (context tree with the engine's arena rules, binary arithmetic
   coder, `PPMD\0` container) — the Ruby tier round-trips, emits
