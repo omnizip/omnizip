@@ -5,8 +5,9 @@
 # compilation on every platform we ship.
 #
 #   1. cross-build the native extensions for every supported platform
-#      (fetch-ci-data matrix, Ruby ABIs 3.2/3.3/3.4/4.0; x64-mingw32
-#      stays a pure-Ruby stub — its newest Ruby is outside the ABI set),
+#      (fetch-ci-data matrix, Ruby ABIs 3.2 through 4.1 on Linux and macOS,
+#      3.2 through 4.0 on Windows; x64-mingw32 stays a pure-Ruby stub — its
+#      newest Ruby is outside the ABI set),
 #   2. download the cdylib artifacts from the matching omnizip-rs
 #      release (built by release-binary.yml),
 #   3. assemble each platform gem: cross-gem compiled libs + vendored
@@ -92,49 +93,21 @@ jobs:
         with:
           ruby-version: "3.4"
 
-      # The dock image: rb_sys 0.9.130 pins rake-compiler-dock 1.12.0, whose
-      # cross-rubies map has no Ruby 4.1. The 1.13 image published in the
-      # rbsys/* repositories as `docker-rake-compiler-dock-1.13` was built
-      # on 2026-12-07 from the 1.13.0.rc1 base and carries 4.1.0-preview1
-      # (ABI 5). Ruby 4.1.0 final keeps 4.1.0-preview2's ABI (8), so rebuild
-      # the rb-sys dock image on the 1.13.0.rc2 base, whose cross rubies
-      # carry 4.1.0-preview2: the rb-sys docker/ Dockerfiles at 89f7dd9
-      # with the base tag moved from rc1 to rc2.
+      # The cross-build image is the official rake-compiler-dock 1.13.0
+      # image (released 2026-12-26): its cross-rubies carry Ruby 4.1.0 final
+      # (ABI 8), the same ABI the release Ruby speaks. The 1.13 images in the
+      # rbsys/* repositories were built from the 1.13.0.rc1 base and carry
+      # 4.1.0-preview1 (ABI 5), which loads on 4.1.0 final and aborts — never
+      # build from them.
       #
-      # Windows 4.1 is withheld: 4.1.0-preview2 made rb_len_t 64-bit on
-      # Windows and magnus 0.9.4 casts lengths as c_long, which fails to
-      # compile (kaleidl/kaleidl-ruby#95). The mingw gems keep the stock
-      # preview1 image and drop 4.1.0.
-      # Pinned to the exact release: the floating major tag moves its
-      # rake-compiler-dock image, and one runner/toolchain drift re-breaks
-      # every windows leg at once. Bump deliberately, not passively.
-      - name: Build the 4.1.0-preview2 dock image
-        if: ${{ !contains(matrix.ruby-platform, 'mingw') }}
-        env:
-          PLATFORM: ${{ matrix.ruby-platform }}
+      # Windows 4.1 is withheld: Ruby 4.1 made rb_len_t 64-bit on Windows
+      # (the 1.13.0 image builds the mingw cross-rubies with
+      # -DSIZEOF_RB_LEN_T=8) and magnus 0.9.4 casts lengths as c_long, which
+      # fails to compile (kaleidl/kaleidl-ruby#95). The mingw gems drop
+      # 4.1.0 until magnus ships the rb_len_t fix.
+      - name: Select the rake-compiler-dock image
         run: |
-          set -euo pipefail
-          rb_sys_sha=89f7dd964034567155c3dbf9a296402058659a1e
-          base="https://raw.githubusercontent.com/oxidize-rb/rb-sys/${rb_sys_sha}/docker"
-          suffix="${PLATFORM%-gnu}"
-          docker_dir="$RUNNER_TEMP/rb-sys-docker"
-          mkdir -p "$docker_dir/setup"
-          curl_opts=(-fsSL --retry 5 --retry-delay 5 --retry-all-errors)
-          curl "${curl_opts[@]}" "$base/Dockerfile.${suffix}" -o "$docker_dir/Dockerfile"
-          for f in cmake.sh delete-unused-files.sh lib.sh osxcross-shebang.sh \
-                   rb-sys-dock.sh rubybashrc.sh rubygems.sh rustup.sh; do
-            curl "${curl_opts[@]}" "$base/setup/$f" -o "$docker_dir/setup/$f"
-          done
-          chmod +x "$docker_dir"/setup/*.sh
-          sed -i 's/1\.13\.0\.rc1/1.13.0.rc2/' "$docker_dir/Dockerfile"
-          sed -i 's/install_packages /install_packages file /' "$docker_dir/Dockerfile"
-          docker build -t "omnizip-dock/$PLATFORM" -f "$docker_dir/Dockerfile" "$docker_dir"
-          echo "RCD_IMAGE=omnizip-dock/$PLATFORM" >> "$GITHUB_ENV"
-
-      - name: Use the stock image for Windows platforms
-        if: ${{ contains(matrix.ruby-platform, 'mingw') }}
-        run: |
-          echo "RCD_IMAGE=rbsys/${{ matrix.ruby-platform }}:docker-rake-compiler-dock-1.13" >> "$GITHUB_ENV"
+          echo "RCD_IMAGE=ghcr.io/rake-compiler/rake-compiler-dock-image:1.13.0-mri-${{ matrix.ruby-platform }}" >> "$GITHUB_ENV"
 
       - uses: oxidize-rb/actions/cross-gem@v1.5.0
         id: cross-gem
@@ -145,7 +118,6 @@ jobs:
           RUBY_CC_VERSION: ${{ contains(matrix.ruby-platform, 'mingw') && '4.0.7:3.4.11:3.3.12:3.2.11' || '4.1.0:4.0.7:3.4.11:3.3.12:3.2.11' }}
         with:
           platform: ${{ matrix.ruby-platform }}
-          tag: "preview2"
 
       - name: Assert the Ruby 4.1 native binary is present where supported
         env:
@@ -163,7 +135,7 @@ jobs:
             exit 1
           fi
           if [ "$WITHHELD" != "true" ] && [ "$has_41" != "1" ]; then
-            echo "::error::The gem has no Ruby 4.1 native binary; the preview2 dock build did not include it."
+            echo "::error::The gem has no Ruby 4.1 native binary; the cross-build image did not include it."
             exit 1
           fi
 

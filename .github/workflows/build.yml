@@ -30,9 +30,11 @@ jobs:
     name: Test on Ruby ${{ matrix.ruby-version }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     env:
-      # lutaml 0.12.48 has no Ruby 4.1 platform gem (0.12.44/0.12.47's 4.1
-      # bundles were preview1-built and abort on 4.1.0 final, #236): let
-      # rb-sys compile its stable-API bindings from the installed headers.
+      # A resolve that lands on lutaml 0.12.48 has no Ruby 4.1 platform gem
+      # (0.12.44/0.12.47's 4.1 bundles were preview1-built and abort on
+      # 4.1.0 final; 0.12.49 restores the 4.1 leg built on the 1.13.0.rc2
+      # dock, #236): let rb-sys compile its stable-API bindings from the
+      # installed headers if a source build happens.
       RB_SYS_STABLE_API_COMPILED_FALLBACK: "1"
     strategy:
       fail-fast: false
@@ -76,7 +78,8 @@ jobs:
       - uses: actions/checkout@v4
 
       # Ruby 4.1 legs (source fallback when a dependency lacks a 4.1
-      # platform gem on this target): cargo and libclang for rb-sys.
+      # native gem on this target — lutaml 0.12.49 carries the 4.1 leg, so
+      # normally nothing builds from source): cargo and libclang for rb-sys.
       - uses: dtolnay/rust-toolchain@stable
         if: matrix.ruby-version == '4.1'
 
