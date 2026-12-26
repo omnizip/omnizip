@@ -58,19 +58,31 @@ abort "FAIL: legacy ::Excavate constant still defined" if defined?(::Excavate)
 puts "microsoft #{Omnizip::Formats::VERSION}, nested #{Omnizip::Extraction::VERSION}"
 
 if RUBY_ENGINE == "ruby"
-  # Pre-release Rubies (preview/dev/rc) are not ABI-stable, so a
-  # precompiled bundle built for another preview is legitimately
-  # rejected ("incompatible ABI version of binary"). Audit the native
-  # engines strictly on released ABIs only; on pre-releases report what
-  # is present and still exercise the cdylib tier and round trips.
+  # The native engines are asserted strictly exactly when this gem is
+  # expected to carry a loadable bundle for the running Ruby:
+  #   - a platform gem ships one bundle per ABI under lib/omnizip/{formats,
+  #     extraction}/<major.minor>/ (the cross-gem set is 3.2–4.0; a Ruby
+  #     outside that set legitimately falls back to the pure-Ruby readers);
+  #   - the source (ruby platform) gem compiled its extension at install.
+  # A pre-release Ruby (preview/dev/rc) is never ABI-stable, so a bundle
+  # built for another preview is reported, not asserted (#236).
+  spec = Gem::Specification.find_by_name("omnizip")
+  abi = RUBY_VERSION.split(".")[0, 2].join(".")
+  precompiled_abi = Dir.exist?(File.join(spec.full_gem_path, "lib", "omnizip", "formats", abi))
+  compiled_at_install = !spec.extensions.empty?
   pre_release = RUBY_DESCRIPTION.match?(/preview|dev|rc\d/i)
-  if pre_release
-    puts "native engines: #{Omnizip::Formats::Native.available? && Omnizip::Extraction::Native.available? ? "available" : "unavailable"} " \
-         "(pre-release Ruby #{RUBY_VERSION}; strict audit runs on a released ABI)"
-  else
+  available = Omnizip::Formats::Native.available? && Omnizip::Extraction::Native.available?
+  if (precompiled_abi || compiled_at_install) && !pre_release
     abort "FAIL: Omnizip::Formats::Native unavailable — extension not precompiled" unless Omnizip::Formats::Native.available?
     abort "FAIL: Omnizip::Extraction::Native unavailable — extension not precompiled" unless Omnizip::Extraction::Native.available?
     puts "native engines available: microsoft, nested"
+  else
+    reason = if pre_release
+               "pre-release Ruby #{RUBY_VERSION}"
+             else
+               "no precompiled #{abi} bundle in this gem"
+             end
+    puts "native engines: #{available ? "available" : "unavailable"} (#{reason}; pure-Ruby readers carry the tier)"
   end
 end
 

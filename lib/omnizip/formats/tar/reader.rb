@@ -93,6 +93,11 @@ module Omnizip
         # Parse all entries from TAR archive
         def parse_entries
           @entries = []
+          # Pending overrides from GNU 'L'/'K' and pax 'x' headers; they
+          # describe the next real entry and are consumed with it (#231).
+          pending_long_name = nil
+          pending_long_link = nil
+          pending_pax_path = nil
 
           loop do
             header_data = @file.read(HEADER_SIZE)
@@ -101,20 +106,98 @@ module Omnizip
             entry = Header.parse(header_data)
             break if entry.nil?
 
-            # Read entry data
-            if entry.size.positive?
-              entry.data = @file.read(entry.size)
+            data = read_entry_body(entry)
 
-              # Skip to next block boundary
-              remainder = entry.size % BLOCK_SIZE
-              if remainder.positive?
-                padding = BLOCK_SIZE - remainder
-                @file.read(padding)
+            case entry.typeflag
+            when TYPE_GNU_LONGNAME
+              pending_long_name = c_string(data)
+              next
+            when TYPE_GNU_LONGLINK
+              pending_long_link = c_string(data)
+              next
+            when TYPE_EXTENDED
+              parse_pax_records(data).each do |key, value|
+                case key
+                when "path" then pending_pax_path = value
+                when "linkpath" then pending_long_link = value
+                end
               end
+              next
+            when TYPE_GLOBAL_EXTENDED
+              # Global extended headers carry defaults only; ignored, as in
+              # the Rust reader.
+              next
             end
 
+            # pax records override GNU long names, matching the Rust reader.
+            if pending_long_name
+              entry.name = pending_long_name
+              if entry.directory? && !entry.name.end_with?("/")
+                entry.name += "/"
+              end
+            end
+            entry.name = pending_pax_path if pending_pax_path
+            if pending_long_link && (entry.symlink? || entry.typeflag == TYPE_HARD_LINK)
+              entry.linkname = pending_long_link
+            end
+            pending_long_name = nil
+            pending_long_link = nil
+            pending_pax_path = nil
+
+            entry.data = data if entry.size.positive?
             @entries << entry
           end
+        end
+
+        # Read an entry's body and skip to the next block boundary.
+        #
+        # @param entry [Entry] Parsed header
+        # @return [String, nil] Entry body bytes, or nil for empty entries
+        def read_entry_body(entry)
+          return nil unless entry.size.positive?
+
+          data = @file.read(entry.size)
+          remainder = entry.size % BLOCK_SIZE
+          @file.read(BLOCK_SIZE - remainder) if remainder.positive?
+          data
+        end
+
+        # Strip a GNU long-name body at its NUL terminator and decode it.
+        def c_string(data)
+          raw = data.to_s.b
+          nul = raw.index("\0")
+          raw = raw.byteslice(0, nul) if nul
+          text = raw.force_encoding(Encoding::UTF_8)
+          text.valid_encoding? ? text : text.scrub
+        end
+
+        # Parse pax extended-header records: "<len> <key>=<value>\n".
+        #
+        # The length counts the digits, the space, the record and the
+        # trailing newline. Values are everything after the first '='
+        # with the newline stripped (mirrors the Rust reader, #914).
+        def parse_pax_records(data)
+          records = {}
+          rest = data.to_s.b
+          while (space = rest.index(" "))
+            length = rest.byteslice(0, space).strip
+            break unless length.match?(/\A\d+\z/)
+
+            len = length.to_i
+            break if len <= 0 || len > rest.bytesize
+
+            record = rest.byteslice(space + 1, len - space - 1)
+            rest = rest.byteslice(len, rest.bytesize - len) || "".b
+            eq = record.index("=")
+            next unless eq
+
+            key = record.byteslice(0, eq).force_encoding(Encoding::UTF_8)
+            value = record.byteslice(eq + 1, record.bytesize - eq - 1)
+            value = value.byteslice(0, value.bytesize - 1) if value&.end_with?("\n")
+            value = value.to_s.force_encoding(Encoding::UTF_8)
+            records[key] = value.valid_encoding? ? value : value.scrub
+          end
+          records
         end
       end
     end

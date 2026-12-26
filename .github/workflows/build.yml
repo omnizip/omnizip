@@ -30,8 +30,9 @@ jobs:
     name: Test on Ruby ${{ matrix.ruby-version }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     env:
-      # lutaml 0.12.47 ships Ruby 4.1 platform gems; the stable-API compiled
-      # fallback stays for source builds on targets without a platform gem.
+      # lutaml 0.12.48 has no Ruby 4.1 platform gem (0.12.44/0.12.47's 4.1
+      # bundles were preview1-built and abort on 4.1.0 final, #236): let
+      # rb-sys compile its stable-API bindings from the installed headers.
       RB_SYS_STABLE_API_COMPILED_FALLBACK: "1"
     strategy:
       fail-fast: false
@@ -44,9 +45,10 @@ jobs:
           # Ruby 3.3 is unavailable on the windows-arm runner
           - os: windows-11-arm
             ruby-version: "3.3"
-          # ruby/setup-ruby's ruby-builder index has no Windows 4.1 builds
-          # yet (2026-12-25: 4.1.0-preview1/preview2 only); remove these two
-          # excludes once the 4.1.0 Windows builds are indexed.
+          # ruby/setup-ruby v1.350.0 indexes 4.1.0 final for Linux and macOS
+          # (the 4.1 legs run the released Ruby), but ruby-builder publishes
+          # no Windows 4.1.0 assets yet; remove these two excludes when
+          # they land.
           - os: windows-latest
             ruby-version: "4.1"
           - os: windows-11-arm
@@ -102,7 +104,7 @@ jobs:
       # older resolutions (the standard-family crash needed a stale
       # standard-custom in vendor to reproduce). Fresh install from the
       # committed Gemfile constraints on every leg.
-      - uses: ruby/setup-ruby@master
+      - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: false
           ruby-version: ${{ matrix.ruby-version }}
@@ -153,7 +155,7 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: ruby/setup-ruby@master
+      - uses: ruby/setup-ruby@v1
         with:
           ruby-version: jruby
           bundler-cache: false

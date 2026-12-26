@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Pure-Ruby TAR reader: consumes pax extended headers (`x` — `path`,
+  `linkpath`), GNU long names/links (`L`/`K`) and skips global (`g`)
+  headers, matching the Rust reader; metadata headers are no longer
+  listed as entries (#231).
 - Pure-Ruby PPMd7: a faithful port of the Rust engine's model
   (context tree with the engine's arena rules, binary arithmetic
   coder, `PPMD\0` container) — the Ruby tier round-trips, emits
@@ -39,10 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diffs. The installed-gem smoke reports its binding layer.
 
 ### Changed
-- Ruby 4.1.0 final support: `lutaml` is floored at `~> 0.12.47`, the
-  first release with Ruby 4.1 platform gems (so 4.1 installs compile
-  nothing), and `shipped-audit` now also audits the published platform
-  gem on Ruby 4.1 (x86_64-linux and arm64-darwin) (#232).
+- Ruby 4.1.0 final support: platform gems carry an ABI-8 `4.1/` native
+  bundle built on the Ruby 4.1.0-preview2 dock (non-Windows), the
+  `shipped-audit` also audits the published platform gem on Ruby 4.1,
+  and `lutaml` is floored at `~> 0.12.48` (see Fixed, #232, #235, #236).
 - `lutaml` is floored at `~> 0.12.29`: earlier releases keep schema
   metadata in class instance variables and Proc defaults, so every
   `Omnizip::Models` class and format specification raised
@@ -54,16 +58,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   surface. RAR `METHOD_BEST` behaviour is unchanged.
 
 ### Fixed
-- Platform gems no longer ship a `4.1/` native bundle built against the
-  dock image's Ruby 4.1.0-preview1: its embedded `ruby_abi_version` is
-  rejected by 4.1.0-preview2 and final ("incompatible ABI version of
-  binary"), so `Omnizip::Formats::Native` / `Omnizip::Extraction::Native`
-  silently fell back to pure Ruby on 4.1. `4.1.0` is out of the
-  cross-gem `RUBY_CC_VERSION` set (Ruby 4.1 keeps the cdylib tier and
-  the pure-Ruby readers) and goes back in when a dock image carries the
-  released 4.1.0; the installed-gem audit now asserts native engines
-  strictly on released ABIs only, so the 4.1 audit leg stays meaningful
-  while `ruby/setup-ruby` resolves 4.1 to a preview (#236).
+- Ruby 4.1.0 final crashes through `lutaml` 0.12.44/0.12.47: their Ruby
+  4.1 platform gems were cross-built from the dock image's
+  4.1.0-preview1 (ABI 5), and a release Ruby compiles no ABI gate, so on
+  4.1.0 final the native plan lane loads and segfaults in `register_plan`
+  (reproduced on the CI matrix and locally on 4.1.0). `lutaml` is now
+  floored at `~> 0.12.48` — the first release built without the preview1
+  Ruby 4.1 platform leg (lutaml-model #1937): Ruby 4.1 resolves lutaml's
+  source gem, which compiles against the running Ruby or installs no-op
+  without a toolchain. The installed-gem audit asserts the native engines
+  only for ABIs the installed gem actually ships a bundle for (or
+  compiled at install), so each Ruby 4.1 leg audits exactly what the
+  published gem ships (#236).
+- Ruby 4.1 platform gems now carry a valid `4.1/` native bundle: the
+  rb-sys dock image is rebuilt on the rake-compiler-dock 1.13.0.rc2 base,
+  whose Ruby 4.1.0-preview2 cross rubies share Ruby 4.1.0 final's ABI 8
+  (the stock 1.13 image carried 4.1.0-preview1, ABI 5, whose bundles
+  aborted on 4.1.0 final under a release Ruby that compiles no ABI gate).
+  Windows 4.1 is withheld — 4.1.0-preview2 made `rb_len_t` 64-bit there
+  and magnus 0.9.4 cannot compile it; the mingw gems stay on the stock
+  image without a 4.1 entry. The build asserts the 4.1 binary is present
+  on supported platforms and absent on Windows (#235).
 - `Zlib::RLE` is CRuby-only: `require "omnizip"` raised NameError on
   JRuby (and any engine without CRuby's zlib extension) as soon as
   the Deflate algorithm loaded. RLE/FIXED strategy constants are now
