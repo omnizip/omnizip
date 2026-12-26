@@ -30,9 +30,9 @@ jobs:
     name: Test on Ruby ${{ matrix.ruby-version }} ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     env:
-      # Ruby 4.1 resolves lutaml's source gem (0.12.47's preview1-built 4.1
-      # platform gems abort on 4.1.0 final, #236): let rb-sys compile its
-      # stable-API bindings from the installed Ruby headers.
+      # lutaml 0.12.48 has no Ruby 4.1 platform gem (0.12.44/0.12.47's 4.1
+      # bundles were preview1-built and abort on 4.1.0 final, #236): let
+      # rb-sys compile its stable-API bindings from the installed headers.
       RB_SYS_STABLE_API_COMPILED_FALLBACK: "1"
     strategy:
       fail-fast: false
