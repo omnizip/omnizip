@@ -142,10 +142,9 @@ jobs:
       - run: bundle exec rake
 
   smoke-jruby:
-    # JRuby's tier path: run the smoke twice — the default layer
-    # (JRuby 10 ships a Fiddle, so it may win) and the FORCED ffi
-    # layer, which proves the ffi binding works on a JVM engine.
-    name: Smoke JRuby (default + ffi)
+    # JRuby's tier path: the ffi gem is the only cdylib binding on
+    # every engine, so one pass proves the tier on a JVM engine.
+    name: Smoke JRuby (ffi)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -176,16 +175,9 @@ jobs:
             -p 'libomnizip_ffi-x86_64-unknown-linux-gnu.tar.gz' -D dylib
           tar -xzf dylib/libomnizip_ffi-x86_64-unknown-linux-gnu.tar.gz -C dylib
 
-      - name: Smoke, default layer
+      - name: Smoke, installed gem
         env:
           OMNIZIP_FFI_DYLIB: ${{ github.workspace }}/dylib/libomnizip_ffi.so
-        run: |
-          ruby .github/scripts/test_installed_gem.rb
-
-      - name: Smoke, forced ffi layer
-        env:
-          OMNIZIP_FFI_DYLIB: ${{ github.workspace }}/dylib/libomnizip_ffi.so
-          OMNIZIP_BINDING: ffi
         run: |
           out=$(ruby .github/scripts/test_installed_gem.rb 2>&1) || rc=$?
           echo "$out"

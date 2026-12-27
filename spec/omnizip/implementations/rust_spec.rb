@@ -2,63 +2,25 @@
 
 require "spec_helper"
 
-# Ruby 4.0 moved fiddle out of the default gems — require lazily
-# and skip the differential when it is unavailable.
-begin
-  require "fiddle"
-rescue LoadError
-  # :nocov:
-end
-
 # Cross-tier differential: pure-Ruby cores vs the omnizip-ffi Rust
-# cdylib (TODO.ref-parity/62). Owner guidance 2026-09-19: some Ruby
-# cores carry bugs the Rust ports fixed — this spec is the
-# instrument that SURFACES them, treating decode disagreement as a
-# Ruby-side accuracy finding (the Rust decoders carry the fixes).
+# cdylib through the gem's own ffi-gem binding (TODO.ref-parity/62).
+# Owner guidance 2026-09-19: some Ruby cores carry bugs the Rust ports
+# fixed — this spec is the instrument that SURFACES them, treating
+# decode disagreement as a Ruby-side accuracy finding (the Rust
+# decoders carry the fixes).
 #
 # Skipped (not failed) when the cdylib is not loadable: the
 # pure-Ruby-only environment must stay green.
 RSpec.describe "cross-tier differential" do
-  let(:library) do
-    return nil unless defined?(Fiddle)
-
-    path = ENV["OMNIZIP_FFI_DYLIB"] ||
-      File.expand_path("../../../omnizip-rs/target/release/libomnizip_ffi.dylib", __dir__)
-    return nil unless File.file?(path)
-
-    handle = Fiddle.dlopen(path)
-    compress = Fiddle::Function.new(handle["ozip_compress"],
-                                    [Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP, Fiddle::TYPE_SIZE_T,
-                                     Fiddle::TYPE_INT, Fiddle::TYPE_VOIDP], Fiddle::TYPE_VOIDP)
-    decompress = Fiddle::Function.new(handle["ozip_decompress"],
-                                      [Fiddle::TYPE_VOIDP, Fiddle::TYPE_VOIDP, Fiddle::TYPE_SIZE_T,
-                                       Fiddle::TYPE_SIZE_T, Fiddle::TYPE_VOIDP], Fiddle::TYPE_VOIDP)
-    free = Fiddle::Function.new(handle["ozip_free"],
-                                [Fiddle::TYPE_VOIDP, Fiddle::TYPE_SIZE_T], Fiddle::TYPE_VOID)
-    { compress: compress, decompress: decompress, free: free }
-  end
+  let(:library) { Omnizip::Implementations::Rust::Library.instance }
 
   def rust_decompress(codec, data)
-    out_len = [0].pack("Q")
     # usize::MAX = unknown length (the streaming-caller contract).
-    ptr = library[:decompress].call(codec, data, data.bytesize, 0xFFFF_FFFF_FFFF_FFFF, out_len)
-    raise "ffi decompress failed" if ptr.null?
-
-    len = out_len.unpack1("Q")
-    string = ptr.to_s(len)
-    library[:free].call(ptr, len)
-    string
+    library.decompress(codec, data, 0xFFFF_FFFF_FFFF_FFFF)
   end
 
   def rust_compress(codec, data, level)
-    out_len = [0].pack("Q")
-    ptr = library[:compress].call(codec, data, data.bytesize, level, out_len)
-    raise "ffi compress failed" if ptr.null?
-
-    len = out_len.unpack1("Q")
-    string = ptr.to_s(len)
-    library[:free].call(ptr, len)
-    string
+    library.compress(codec, data, level)
   end
 
   let(:corpus) do

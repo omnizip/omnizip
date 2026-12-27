@@ -7,9 +7,8 @@ module Omnizip
       # format (auto-detected), list entries, read entry bytes. This is
       # the archive-level tier surface — the Ruby core remains the
       # fallback (the cdylib unavailable ⇒ these raise LibraryMissing
-      # and callers fall back). Binding-agnostic: dispatches through
-      # whichever backend loaded (Fiddle on MRI, ffi on
-      # JRuby/TruffleRuby).
+      # and callers fall back). Dispatches through the ffi-gem
+      # binding (Library.instance) on every engine.
       class Archive
         class LibraryMissing < StandardError; end
 

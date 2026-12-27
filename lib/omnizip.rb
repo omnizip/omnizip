@@ -177,9 +177,9 @@ module Omnizip
   #
   # * format plugins — RubyGems lookup and file loading are main-Ractor
   #   work, so the file list is snapshotted and the plugins loaded here;
-  # * the ffi gem and the FfiLibrary binding — the only binding a worker
-  #   Ractor can open (Fiddle is Ractor-unsafe), loaded here so Ruby 3.3
-  #   workers can build their own handle;
+  # * the ffi gem and the FfiLibrary binding — the cdylib binding,
+  #   Ractor-safe on every engine — loaded here so Ruby 3.3 workers
+  #   can build their own handle;
   # * the native extensions — marked Ractor-safe at init, they have to be
   #   required on the main Ractor for Ruby 3.3 workers to use them.
   def self.preload_for_ractor!

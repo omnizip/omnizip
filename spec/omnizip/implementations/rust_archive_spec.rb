@@ -46,7 +46,7 @@ RSpec.describe Omnizip::Implementations::Rust::Archive do
     expect(ruby_reader_names(bytes)).to include("a.bin", "b.txt")
   end
 
-  it "reports entry sizes as integers (Fiddle u64 return type)" do
+  it "reports entry sizes as integers (u64 return type)" do
     skip "omnizip-ffi cdylib not built" if library.instance.nil?
 
     bytes = zip_bytes

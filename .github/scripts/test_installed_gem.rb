@@ -27,13 +27,10 @@ abort "FAIL: cdylib did not load from the installed gem" if instance.nil?
 version = lib.dylib_version
 abort "FAIL: ozip_version symbol missing — dylib predates the platform-gem contract" if version.nil?
 layer = lib.binding_layer
-abort "FAIL: unknown binding layer" if layer.nil?
+# The ffi gem is the only cdylib binding on every engine (Fiddle is
+# slower and Ractor-unsafe), so the layer is part of the contract.
+abort "FAIL: binding layer is #{layer.inspect}, expected \"ffi\"" unless layer == "ffi"
 puts "omnizip #{Omnizip::VERSION} + rust cdylib #{version} (#{RUBY_PLATFORM}, #{layer} layer)"
-# NOTE: no engine→layer assertion here — JRuby 10 ships a working
-# Fiddle, so the default layer on a JVM may legitimately be either.
-# CI proves the ffi binding separately with a forced
-# OMNIZIP_BINDING=ffi pass whose output must contain
-# "SMOKE OK (ffi layer)".
 
 data = "omnizip platform-gem smoke " * 2000
 enc = instance.compress("zlib", data, 6)

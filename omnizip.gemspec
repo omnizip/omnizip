@@ -53,10 +53,10 @@ Gem::Specification.new do |spec|
 
   spec.add_dependency "base64", "~> 0.3.0"
   spec.add_dependency "bindata", "~> 3.0.1"
-  # The ffi binding of the cdylib (JRuby/TruffleRuby ship no Fiddle;
-  # leptris-ruby precedent for the hard dep — those engines bundle
-  # ffi, and MRI uses it only when fiddle is absent or
-  # OMNIZIP_BINDING=ffi).
+  # The cdylib's only binding layer (leptris-ruby precedent for the
+  # hard dep): JRuby/TruffleRuby bundle ffi and MRI installs it. The
+  # in-gem native extensions reach the same engine through the direct
+  # C ABI; Fiddle is deliberately not used (slower, Ractor-unsafe).
   spec.add_dependency "ffi", "~> 1.17.4"
   spec.add_dependency "fractor", "~> 0.1.11"
   # Lutaml::Model backs Omnizip::Models and the format specifications.
