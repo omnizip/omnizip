@@ -369,8 +369,8 @@ module Omnizip
       # :nocov:
     end
 
-    # The Rust-accelerated path over the loaded binding: Fiddle on the
-    # main Ractor, the ffi gem everywhere else (Fiddle is Ractor-unsafe).
+    # The Rust-accelerated path over the loaded ffi-gem binding (one
+    # handle per Ractor; the ffi gem is Ractor-safe on every engine).
     module RustBackend
       module_function
 

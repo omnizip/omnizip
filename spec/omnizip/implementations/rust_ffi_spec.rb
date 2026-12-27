@@ -5,23 +5,15 @@ require "fileutils"
 require "spec_helper"
 require "omnizip/implementations/rust"
 
-# The ffi binding (leptris-ruby's model): JRuby and TruffleRuby ship
-# no Fiddle, so the ffi gem is their ONLY path to the tier. MRI can
-# force the same path with OMNIZIP_BINDING=ffi, which is how these
-# specs prove the ffi layer works — the exact code those engines run.
+# The ffi binding (leptris-ruby's model) is the gem's ONLY cdylib
+# binding on every engine — MRI included (Fiddle is slower and
+# Ractor-unsafe). These specs prove the layer the tier actually runs.
 RSpec.describe "Omnizip::Implementations::Rust::FfiLibrary" do
   let(:library) { Omnizip::Implementations::Rust::Library }
 
   around do |ex|
-    old = ENV.fetch("OMNIZIP_BINDING", nil)
-    ENV["OMNIZIP_BINDING"] = "ffi"
     library.forget!
     ex.run
-    if old
-      ENV["OMNIZIP_BINDING"] = old
-    else
-      ENV.delete("OMNIZIP_BINDING")
-    end
     library.forget!
   end
 

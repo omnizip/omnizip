@@ -4,10 +4,12 @@ module Omnizip
   module Implementations
     # Rust-accelerated codec backend (TODO.ref-parity/62).
     #
-    # Loads the omnizip-ffi cdylib through stdlib Fiddle — no
-    # compiled Ruby extension, no rake-compiler. When the library
-    # is unavailable the gem transparently stays on the pure-Ruby
-    # path; nothing about the fallback is an error.
+    # Loads the omnizip-ffi cdylib through the ffi gem (the only
+    # binding layer; Fiddle is slower and Ractor-unsafe). The
+    # in-gem native extensions reach the same engine through the
+    # direct C ABI. When the cdylib is unavailable the gem
+    # transparently stays on the pure-Ruby path; nothing about the
+    # fallback is an error.
     #
     # Library resolution order:
     #   1. ENV['OMNIZIP_FFI_DYLIB'] (explicit path)
@@ -20,7 +22,6 @@ module Omnizip
     # fallback on any Rust error.
     module Rust
       autoload :Library, "omnizip/implementations/rust/library"
-      autoload :FiddleLibrary, "omnizip/implementations/rust/fiddle_library"
       autoload :FfiLibrary, "omnizip/implementations/rust/ffi_library"
       autoload :Archive, "omnizip/implementations/rust/archive"
       autoload :Msi, "omnizip/implementations/rust/msi"

@@ -19,12 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   streams (and vice versa), at every order 1..16. PPMd7 no longer
   needs the engine (#221). PPMd8 stays engine-only and raises
   `Omnizip::RustBackendRequiredError` without it.
-- The Rust engine binds per Ractor through the ffi gem: Fiddle's C
-  extension is Ractor-unsafe, so the main Ractor keeps Fiddle and worker
-  Ractors open their own ffi handle (the cdylib's only state is a
-  thread-local error string). `FfiLibrary` builds its function module
-  without the `FFI::Library` DSL, whose module instance variables Ruby
-  3.4/4.0 forbid a non-main Ractor to set (#225).
+- The Rust engine binds per Ractor through the ffi gem on every
+  engine: the cdylib's only state is a thread-local error string, so
+  each Ractor opens its own handle. `FfiLibrary` builds its function
+  module without the `FFI::Library` DSL, whose module instance
+  variables Ruby 3.4/4.0 forbid a non-main Ractor to set (#225).
 - Both native extensions (`microsoft_native`, `nested_native`) call
   `rb_ext_ractor_safe(true)` at init and are usable from worker
   Ractors; `preload_for_ractor!` requires them, the ffi binding and
@@ -43,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diffs. The installed-gem smoke reports its binding layer.
 
 ### Changed
+- The ffi gem is the only binding layer for the Rust cdylib on every
+  engine (MRI included): Fiddle is slower and its C extension is
+  Ractor-unsafe, so the main Ractor no longer prefers it. Speed on MRI
+  comes from the in-gem native extensions, which reach the same engine
+  through the direct C ABI. `OMNIZIP_BINDING` is gone (there is one
+  layer to load) and `Library.binding_layer` is `"ffi"` or nil.
 - Ruby 4.1.0 final support: platform gems carry an ABI-8 `4.1/` native
   bundle built on the Ruby 4.1.0-preview2 dock (non-Windows), the
   `shipped-audit` also audits the published platform gem on Ruby 4.1,
@@ -57,6 +62,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   which are now the Rust-parity implementation with a different
   surface. RAR `METHOD_BEST` behaviour is unchanged.
 
+### Removed
+- `Omnizip::Implementations::Rust::FiddleLibrary` (the stdlib Fiddle
+  binding of the cdylib) and its `OMNIZIP_BINDING=fiddle|ffi` seam:
+  ffi is the only binding layer (see Changed).
 ### Fixed
 - Ruby 4.1.0 final crashes through `lutaml` 0.12.44/0.12.47: their Ruby
   4.1 platform gems were cross-built from the dock image's

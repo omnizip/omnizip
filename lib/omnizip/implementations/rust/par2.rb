@@ -5,7 +5,7 @@ module Omnizip
     module Rust
       # PAR2 recovery-set acceleration over the cdylib: standard PAR
       # 2.0 create / verify / repair (interoperable with par2cmdline).
-      # Binding-agnostic through Library.instance (Fiddle or ffi).
+      # Dispatches through Library.instance (the ffi-gem binding).
       class Par2
         class LibraryMissing < StandardError; end
 

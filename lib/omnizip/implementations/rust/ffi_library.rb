@@ -3,16 +3,15 @@
 module Omnizip
   module Implementations
     module Rust
-      # The ffi-gem binding of the cdylib's C ABI — the JRuby /
-      # TruffleRuby acceleration path (leptris-ruby's model: those
-      # engines ship no Fiddle) and the binding every non-main Ractor
-      # uses (Fiddle's C extension is Ractor-unsafe). Mirrors
-      # FiddleLibrary's public surface exactly, so the Library facade
-      # and the Archive class are binding-agnostic.
+      # The ffi-gem binding of the cdylib's C ABI — the one binding
+      # layer on every engine (leptris-ruby's model). Fiddle is not
+      # used: it is slower and its C extension is Ractor-unsafe, while
+      # the ffi gem loads in worker Ractors too. The Library facade
+      # and the Archive class go through `Library.instance`.
       class FfiLibrary
         attr_reader :mod
 
-        # One function module per loaded image, like one Fiddle::Handle.
+        # One function module per loaded image.
         # Built without the FFI::Library DSL: ffi_lib and attach_function
         # keep their handles in module instance variables, which Ruby
         # 3.4/4.0 do not let a non-main Ractor set. Closures over the

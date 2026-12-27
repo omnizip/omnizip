@@ -1,35 +1,20 @@
 # frozen_string_literal: true
 
-begin
-  # Ruby 3.4+ warns that fiddle is leaving the default gems (and on
-  # Ruby 4.0 under Bundler a missing fiddle warns before LoadError).
-  # Keep the require quiet while preserving the Fiddle-first binding.
-  verbose = $VERBOSE
-  $VERBOSE = nil
-  require "fiddle"
-  require "pathname"
-rescue LoadError
-  # :nocov:
-ensure
-  $VERBOSE = verbose if defined?(verbose)
-end
+require "pathname"
 
 module Omnizip
   module Implementations
     module Rust
-      # The loaded cdylib binding: one handle, lazily opened. The
-      # BINDING LAYER is chosen at load (leptris-ruby's model):
+      # The loaded cdylib binding: one ffi-gem handle per Ractor,
+      # lazily opened (leptris-ruby's model). The ffi gem is the ONLY
+      # binding layer on every engine — Fiddle is slower and its C
+      # extension is Ractor-unsafe, so it is not used. Speed on MRI
+      # comes from the in-gem native extensions (`Formats::Native`,
+      # `Extraction::Native`), which talk to the Rust engine through
+      # the direct C ABI.
       #
-      #   1. Fiddle (MRI stdlib — the zero-gem fast path)
-      #   2. the ffi gem (JRuby / TruffleRuby ship it bundled; MRI
-      #      without fiddle — Ruby 4.0 without the gem — uses it too)
-      #   3. unavailable (pure-Ruby core everywhere)
-      #
-      # OMNIZIP_BINDING=fiddle|ffi forces a layer (spec seam; also the
-      # way to prove the ffi path on MRI). `instance` returns a
-      # FiddleLibrary or FfiLibrary — both expose the identical
-      # surface (compress / decompress / last_error / take_buffer /
-      # dylib_version / arch_*), so callers are binding-agnostic.
+      # When ffi or the cdylib cannot load, `instance` is nil and the
+      # pure-Ruby core handles everything.
       class Library
         # Codecs the cdylib dispatches by name: the codec-level
         # acceleration surface (both directions by default — Rust is
@@ -40,10 +25,11 @@ module Omnizip
         ].freeze
 
         class << self
-          # The binding for the current Ractor, or nil when no layer can
-          # load. Load failures are cached per layer: a missing library
-          # is a stable condition, not something to re-attempt per call.
-          # Fiddle handles are Ractor-local, so the cache is too.
+          # The binding for the current Ractor, or nil when the ffi gem
+          # or the cdylib cannot load. Load failures are cached: a
+          # missing library is a stable condition, not something to
+          # re-attempt per call. ffi handles are Ractor-local, so the
+          # cache is too.
           def instance
             Omnizip.context.memo(self, :instance) { open }
           end
@@ -52,11 +38,9 @@ module Omnizip
             !instance.nil?
           end
 
-          # Which binding loaded: "fiddle", "ffi", or nil.
+          # Which binding loaded: "ffi", or nil when none did.
           def binding_layer
-            return nil if instance.nil?
-
-            instance.class.name.end_with?("FfiLibrary") ? "ffi" : "fiddle"
+            instance.nil? ? nil : "ffi"
           end
 
           # Whether the cdylib dispatches this codec name — exact, or
@@ -134,23 +118,15 @@ module Omnizip
             path = resolve_path
             return nil if path.nil?
 
-            main = Omnizip::Context.main?
-            forced = ENV.fetch("OMNIZIP_BINDING", nil)
-            # Fiddle's C extension is Ractor-unsafe (every call raises
-            # Ractor::UnsafeError outside the main Ractor), so a worker
-            # Ractor binds through the ffi gem. The cdylib keeps no
-            # shared state — its only global is a thread-local error
-            # string — so one handle per Ractor is safe.
-            return FiddleLibrary.new(path) if main && forced != "ffi" && defined?(Fiddle)
-
-            # The ffi path: JRuby/TruffleRuby bundle the gem; MRI
-            # needs it installed (it is a runtime dependency). A
-            # forced layer must not silently fall back to another. A
-            # worker Ractor on Ruby 3.3 cannot load it — preload_for_ractor!
-            # requires ffi on the main Ractor first.
+            # JRuby/TruffleRuby bundle the ffi gem; MRI needs it
+            # installed (it is a runtime dependency). The cdylib keeps
+            # no shared state — its only global is a thread-local error
+            # string — so one handle per Ractor is safe. A worker Ractor
+            # on Ruby 3.3 cannot load the gem itself: preload_for_ractor!
+            # requires it on the main Ractor first.
             require "ffi" unless defined?(::FFI::DynamicLibrary)
             FfiLibrary.new(path)
-          rescue LoadError, StandardError => e # Fiddle::DLError, FFI::LoadError, ...
+          rescue LoadError, StandardError => e # FFI::LoadError, ...
             warn "omnizip: rust backend unavailable (#{e.message}); using pure Ruby" if ENV["OMNIZIP_BACKEND"] == "rust"
             nil
           end
