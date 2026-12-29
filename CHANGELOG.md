@@ -49,9 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through the direct C ABI. `OMNIZIP_BINDING` is gone (there is one
   layer to load) and `Library.binding_layer` is `"ffi"` or nil.
 - Ruby 4.1.0 final support: platform gems carry an ABI-8 `4.1/` native
-  bundle built on the Ruby 4.1.0-preview2 dock (non-Windows), the
-  `shipped-audit` also audits the published platform gem on Ruby 4.1,
-  and `lutaml` is floored at `~> 0.12.48` (see Fixed, #232, #235, #236).
+  bundle built from the rake-compiler-dock 1.13.0 cross rubies (Windows
+  included since magnus 0.9.5), the `shipped-audit` also audits the
+  published platform gem on Ruby 4.1, and `lutaml` is floored at
+  `~> 0.12.48` (see Fixed, #232, #235, #236).
 - `lutaml` is floored at `~> 0.12.29`: earlier releases keep schema
   metadata in class instance variables and Proc defaults, so every
   `Omnizip::Models` class and format specification raised
@@ -79,15 +80,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   only for ABIs the installed gem actually ships a bundle for (or
   compiled at install), so each Ruby 4.1 leg audits exactly what the
   published gem ships (#236).
-- Ruby 4.1 platform gems now carry a valid `4.1/` native bundle: the
-  rb-sys dock image is rebuilt on the rake-compiler-dock 1.13.0.rc2 base,
-  whose Ruby 4.1.0-preview2 cross rubies share Ruby 4.1.0 final's ABI 8
-  (the stock 1.13 image carried 4.1.0-preview1, ABI 5, whose bundles
-  aborted on 4.1.0 final under a release Ruby that compiles no ABI gate).
-  Windows 4.1 is withheld — 4.1.0-preview2 made `rb_len_t` 64-bit there
-  and magnus 0.9.4 cannot compile it; the mingw gems stay on the stock
-  image without a 4.1 entry. The build asserts the 4.1 binary is present
-  on supported platforms and absent on Windows (#235).
+- Ruby 4.1 platform gems now carry a valid `4.1/` native bundle on every
+  platform: the rb-sys dock image is rebuilt on the rake-compiler-dock
+  1.13.0 base, whose cross rubies are Ruby 4.1.0 final's ABI 8 (the
+  stock 1.13 image carried 4.1.0-preview1, ABI 5, whose bundles aborted
+  on 4.1.0 final under a release Ruby that compiles no ABI gate).
+  Windows 4.1 needs magnus 0.9.5: 1.13.0's mingw cross rubies use a
+  64-bit `rb_len_t`, which magnus 0.9.4 (casting lengths as `c_long`)
+  failed to compile; 0.9.5 (2026-12-27) fixes the Windows Ruby 4.1
+  build, so the mingw gems build from the same dock image and carry the
+  4.1 binary. The build asserts the 4.1 binary is present on every
+  platform (#235).
 - `Zlib::RLE` is CRuby-only: `require "omnizip"` raised NameError on
   JRuby (and any engine without CRuby's zlib extension) as soon as
   the Deflate algorithm loaded. RLE/FIXED strategy constants are now
