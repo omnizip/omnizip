@@ -17,10 +17,9 @@ gem install omnizip          # picks a prebuilt Rust cdylib per platform
 
 Supported prebuilt platforms: x86_64/aarch64/arm Linux (glibc + musl),
 arm64/x86_64 macOS, x64/arm64 Windows (ucrt); native bundles cover Ruby
-3.2 through 4.0 (on Ruby 4.1 the cdylib tier and the pure-Ruby readers
-carry the load, and the extension builds from source with a toolchain).
-JRuby and TruffleRuby bind through the bundled `ffi` gem; MRI uses stdlib
-Fiddle. Escape hatches:
+3.2 through 4.1. The Rust cdylib binds through the `ffi` gem on every
+engine (MRI included); the in-gem native extensions are the direct-ABI
+speed path on MRI. Escape hatches:
 
 * `OMNIZIP_NO_RUST=1` — force the pure-Ruby core everywhere.
 * `OMNIZIP_FFI_DYLIB=/path/to/libomnizip_ffi` — load a specific build.
@@ -123,12 +122,11 @@ and never shared across Ractors; a value crosses a Ractor boundary only
 when it is itself shareable (for example a frozen constant).
 
 Every tier works inside a Ractor. The Rust engine binds per Ractor through
-the ffi gem (Fiddle's C extension is Ractor-unsafe, so the main Ractor uses
-Fiddle and worker Ractors use ffi; the cdylib keeps no shared state), the
-native extensions mark themselves Ractor-safe, and the pure-Ruby codecs —
-PPMd7 included, byte-identical to the engine — are always available. On
-Ruby 3.3 and earlier a worker Ractor cannot load code, so resolve
-everything on the main Ractor before spawning:
+the ffi gem (the cdylib keeps no shared state, so each Ractor opens its own
+handle), the native extensions mark themselves Ractor-safe, and the
+pure-Ruby codecs — PPMd7 included, byte-identical to the engine — are
+always available. On Ruby 3.3 and earlier a worker Ractor cannot load
+code, so resolve everything on the main Ractor before spawning:
 
 [source,ruby]
 ----

@@ -5,7 +5,7 @@
 # compilation on every platform we ship.
 #
 #   1. cross-build the native extensions for every supported platform
-#      (fetch-ci-data matrix, Ruby ABIs 3.2/3.3/3.4/4.0; x64-mingw32
+#      (fetch-ci-data matrix, Ruby ABIs 3.2/3.3/3.4/4.0/4.1; x64-mingw32
 #      stays a pure-Ruby stub — its newest Ruby is outside the ABI set),
 #   2. download the cdylib artifacts from the matching omnizip-rs
 #      release (built by release-binary.yml),
@@ -93,23 +93,23 @@ jobs:
           ruby-version: "3.4"
 
       # The dock image: rake-compiler-dock 1.13.0 (released 2026-12-26) adds
-      # Ruby 4.1.0 final cross rubies (ABI 8). The rbsys/* image tag
-      # `docker-rake-compiler-dock-1.13` on Docker Hub was built on 2026-12-07
-      # from the 1.13.0.rc1 base and carries 4.1.0-preview1 (ABI 5), which
-      # loads on a released Ruby 4.1 and aborts on missing symbols. Rebuild
-      # the rb-sys dock image on the 1.13.0 stable base: the rb-sys docker/
-      # Dockerfiles at 89f7dd9 with the base tag moved from 1.13.0.rc1 to
-      # 1.13.0.
+      # Ruby 4.1.0 final cross rubies (ABI 8) for every platform, Windows
+      # included. The rbsys/* image tag `docker-rake-compiler-dock-1.13`
+      # on Docker Hub was built on 2026-12-07 from the 1.13.0.rc1 base and
+      # carries 4.1.0-preview1 (ABI 5), which loads on a released Ruby 4.1
+      # and aborts on missing symbols. Rebuild the rb-sys dock image on the
+      # 1.13.0 stable base: the rb-sys docker/ Dockerfiles at 89f7dd9 with
+      # the base tag moved from 1.13.0.rc1 to 1.13.0.
       #
-      # Windows 4.1 is withheld: rake-compiler-dock 1.13.0 builds Windows
-      # rubies with a 64-bit rb_len_t and magnus 0.9.4 casts lengths as
-      # c_long, which fails to compile (kaleidl/kaleidl-ruby#95). The mingw
-      # gems keep the stock image and drop 4.1.0.
+      # Windows 4.1 needs magnus 0.9.5: rake-compiler-dock 1.13.0 builds
+      # Windows rubies with a 64-bit rb_len_t, which magnus 0.9.4 cast as
+      # c_long and failed to compile (kaleidl/kaleidl-ruby#95); magnus
+      # 0.9.5 (2026-12-27) fixes the Windows Ruby 4.1 build, so the mingw
+      # gems build from the same dock image and carry the 4.1.0 binary.
       # Pinned to the exact release: the floating major tag moves its
       # rake-compiler-dock image, and one runner/toolchain drift re-breaks
       # every windows leg at once. Bump deliberately, not passively.
       - name: Build the 1.13.0 dock image
-        if: ${{ !contains(matrix.ruby-platform, 'mingw') }}
         env:
           PLATFORM: ${{ matrix.ruby-platform }}
         run: |
@@ -131,38 +131,24 @@ jobs:
           docker build -t "omnizip-dock/$PLATFORM" -f "$docker_dir/Dockerfile" "$docker_dir"
           echo "RCD_IMAGE=omnizip-dock/$PLATFORM" >> "$GITHUB_ENV"
 
-      - name: Use the stock image for Windows platforms
-        if: ${{ contains(matrix.ruby-platform, 'mingw') }}
-        run: |
-          echo "RCD_IMAGE=rbsys/${{ matrix.ruby-platform }}:docker-rake-compiler-dock-1.13" >> "$GITHUB_ENV"
-
       - uses: oxidize-rb/actions/cross-gem@v1.5.0
         id: cross-gem
         env:
           # The musl dock links a static crt by default, which the Ruby
           # toolchains for the musl platforms are not built against.
           RUSTFLAGS: ${{ contains(matrix.ruby-platform, 'musl') && '-C target-feature=-crt-static' || '' }}
-          RUBY_CC_VERSION: ${{ contains(matrix.ruby-platform, 'mingw') && '4.0.7:3.4.11:3.3.12:3.2.11' || '4.1.0:4.0.7:3.4.11:3.3.12:3.2.11' }}
+          RUBY_CC_VERSION: '4.1.0:4.0.7:3.4.11:3.3.12:3.2.11'
         with:
           platform: ${{ matrix.ruby-platform }}
           tag: "1.13.0"
 
-      - name: Assert the Ruby 4.1 native binary is present where supported
+      - name: Assert the Ruby 4.1 native binary is present
         env:
           GEM_FILE: ${{ steps.cross-gem.outputs.gem-path }}
-          WITHHELD: ${{ contains(matrix.ruby-platform, 'mingw') }}
         run: |
           set -euo pipefail
-          has_41=0
           listing=$(tar -xOf "$GEM_FILE" data.tar.gz | tar -tzf -)
-          if printf '%s\n' "$listing" | grep -Eq '(^|/)lib/.*/4\.1/[^/]+\.(so|bundle|dll)$'; then
-            has_41=1
-          fi
-          if [ "$WITHHELD" = "true" ] && [ "$has_41" = "1" ]; then
-            echo "::error::The Windows gem carries a Ruby 4.1 native binary, which is withheld until magnus handles the 64-bit rb_len_t ABI."
-            exit 1
-          fi
-          if [ "$WITHHELD" != "true" ] && [ "$has_41" != "1" ]; then
+          if ! printf '%s\n' "$listing" | grep -Eq '(^|/)lib/.*/4\.1/[^/]+\.(so|bundle|dll)$'; then
             echo "::error::The gem has no Ruby 4.1 native binary; the dock build did not include it."
             exit 1
           fi
