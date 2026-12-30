@@ -2,6 +2,7 @@
 
 require "spec_helper"
 require "tmpdir"
+require "fileutils"
 
 # Stands in for an archive file entry; mirrors what LazyFile delegates.
 class StreamingSpecFile
@@ -52,6 +53,53 @@ RSpec.describe Omnizip::Formats::Streaming do
       it "returns an enumerator when no block given" do
         parser = described_class.new(cab_fixture)
         expect(parser.each_file).to be_an(Enumerator)
+      end
+
+      context "with a CHM archive" do
+        let(:temp_dir) { Dir.mktmpdir }
+        let(:chm_fixture) { File.join(temp_dir, "stream.chm") }
+        let(:chm_contents) do
+          {
+            "/index.html" => "<html><body>Hello CHM</body></html>",
+            "/assets/large.txt" => "abc123" * 600,
+            "/empty.txt" => "",
+          }
+        end
+
+        before do
+          compressor = Omnizip::Formats::CHM::Compressor.new
+          chm_contents.each do |chm_name, content|
+            source = File.join(temp_dir, File.basename(chm_name))
+            File.binwrite(source, content)
+            compressor.add_file(source, chm_name, section: :uncompressed)
+          end
+          compressor.generate(chm_fixture)
+        end
+
+        after { FileUtils.rm_rf(temp_dir) }
+
+        it "yields files from a CHM archive" do
+          parser = described_class.new(chm_fixture)
+          files = parser.each_file.to_a
+
+          expect(files).not_to be_empty
+          expect(files.first).to be_a(Omnizip::Formats::Streaming::LazyFile)
+        end
+
+        it "streams CHM file names, sizes, and data" do
+          parser = described_class.new(chm_fixture, chunk_size: 1024)
+          streamed = {}
+          parser.each_file do |file|
+            chunks = []
+            file.stream_data { |chunk| chunks << chunk }
+            streamed[file.name] = { size: file.size, data: chunks.join }
+          end
+
+          chm_contents.each do |name, content|
+            expect(streamed[name][:size]).to eq(content.bytesize)
+            expect(streamed[name][:data]).to eq(content.b)
+          end
+        end
       end
     end
   end

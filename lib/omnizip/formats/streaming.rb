@@ -140,12 +140,50 @@ module Omnizip
 
         # Stream files from a CHM archive.
         def stream_chm_files
-          parser = Omnizip::Formats::CHM::Parser.new(Omnizip::Formats::System::IOSystem.new)
-          chm = parser.parse(@path)
+          decompressor = Omnizip::Formats::CHM::Decompressor.new
+          chm = decompressor.open(@path)
 
-          chm.files.lazy.each do |file|
-            yield LazyFile.new(file, @chunk_size)
+          chm.all_files.lazy.each do |file|
+            yield LazyFile.new(CHMStreamFile.new(file, decompressor), @chunk_size)
           end
+        ensure
+          decompressor&.close
+        end
+      end
+
+      # Adapter that exposes a CHM directory entry to LazyFile.
+      #
+      # CHM entries carry no attributes or timestamps, and their data is
+      # extracted through the owning decompressor rather than stored on the
+      # entry itself.
+      class CHMStreamFile
+        def initialize(file, decompressor)
+          @file = file
+          @decompressor = decompressor
+        end
+
+        def name
+          @file.name
+        end
+
+        def size
+          @file.size
+        end
+
+        def attributes
+          nil
+        end
+
+        def date
+          nil
+        end
+
+        def time
+          nil
+        end
+
+        def data
+          @data ||= @decompressor.read(@file)
         end
       end
 

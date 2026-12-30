@@ -126,6 +126,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.21.112 the rpm tier is fully active (list stays Ruby by design;
   read_entry is accelerated). Ships with the rubocop exclusion for
   the tier spec that a CI-skipped merge dropped.
+- Streaming CHM archives: `Streaming::StreamParser` raised
+  `ArgumentError` on `each_file` because it constructed `CHM::Parser`
+  with the wrong argument and iterated the linked `files` head instead
+  of `all_files`; it now opens the archive through `CHM::Decompressor`
+  and streams every entry, and `CHM::Decompressor#read` returns a
+  file's bytes in memory.
 
 ### Added
 - Archive-level tier for every handler: tar, cpio, iso, xar, 7z and
