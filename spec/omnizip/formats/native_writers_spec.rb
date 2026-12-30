@@ -42,7 +42,7 @@ RSpec.describe "Omnizip::Formats native writers" do
       html = File.join(dir, "index.html")
       bin = File.join(dir, "image.bin")
       File.write(html, "<html><body>Hello CHM</body></html>" * 5)
-      File.binwrite(bin, "\x89PNG\r\n\x1A\n#{"abc" * 100}")
+      File.binwrite(bin, "\x89PNG\r\n\x1A\n#{'abc' * 100}")
       native_out = File.join(dir, "native.chm")
       ruby_out = File.join(dir, "ruby.chm")
 
