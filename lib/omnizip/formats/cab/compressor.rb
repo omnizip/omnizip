@@ -63,6 +63,14 @@ module Omnizip
           # Validate and cache compression method value to avoid repeated hash lookups
           @compression_method = compression_type_value
 
+          if Native.available?
+            begin
+              return generate_native(output_file)
+            rescue RuntimeError, RangeError
+              # Fall through to the pure-Ruby compressor on engine error.
+            end
+          end
+
           # Collect file information
           file_infos = collect_file_infos
 
@@ -77,6 +85,34 @@ module Omnizip
         end
 
         private
+
+        # Write the cabinet through the Rust engine: one writer pass over
+        # the same wire layout and block checksums as the Ruby compressor.
+        def generate_native(output_file)
+          writer = Native::CabWriter.new
+          writer.set_compression(@compression.to_s)
+          writer.set_set_id(@set_id)
+          writer.set_cabinet_index(@cabinet_index)
+          @files.each do |entry|
+            stat = ::File.stat(entry[:source])
+            date, time = encode_datetime(stat.mtime)
+            writer.add_file_with_metadata(
+              entry[:cab_path],
+              ::File.binread(entry[:source]),
+              calculate_attributes(stat),
+              date,
+              time,
+            )
+          end
+          bytes = writer.build
+          handle = @io_system.open(output_file, Constants::MODE_WRITE)
+          begin
+            @io_system.write(handle, bytes)
+          ensure
+            @io_system.close(handle)
+          end
+          bytes.bytesize
+        end
 
         # Collect information about all files to be compressed
         def collect_file_infos

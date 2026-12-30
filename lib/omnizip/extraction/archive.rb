@@ -46,12 +46,47 @@ module Omnizip
       private
 
       def extract_selection(target, selection, recursive_packages: false)
+        selected = extract_selection_native(target, selection, recursive_packages)
+        return selected if selected
+
         tmp = Dir.mktmpdir
         extract_all(tmp, recursive_packages: recursive_packages)
         found = selection.match(all_files_in(tmp), tmp)
         copy_files(found, target || Dir.pwd)
       ensure
         Filesystem.remove_recursive(tmp) if tmp
+      end
+
+      # Native tier for selective extraction: one recursive engine pass
+      # returns only the matching files (the crate's `extract_selected`
+      # selection rules). Returns nil when the engine is unavailable, the
+      # archive is not expanded recursively, or the engine rejects the
+      # archive — the caller then runs the pure-Ruby flow, which raises
+      # the Ruby selection errors.
+      def extract_selection_native(target, selection, recursive_packages)
+        return nil unless recursive_packages
+        return nil unless Omnizip::Extraction::Native.available?
+        return nil unless File.file?(@archive)
+
+        files = Omnizip::Extraction::Native.extract_selected(
+          File.binread(@archive), File.basename(@archive),
+          selection.file_names, selection.filter
+        )
+        copy_selected_files(files, target || Dir.pwd)
+      rescue RuntimeError
+        nil
+      end
+
+      # Write the engine's selected `[path, content]` pairs into `target`
+      # under their basenames (the Ruby `copy_files` shape).
+      def copy_selected_files(files, target)
+        FileUtils.mkdir_p(target)
+        files.map do |name, content|
+          target_path = File.join(target, File.basename(name))
+          ensure_target_absent(target_path)
+          File.binwrite(target_path, content)
+          target_path
+        end
       end
 
       def copy_files(files, target)

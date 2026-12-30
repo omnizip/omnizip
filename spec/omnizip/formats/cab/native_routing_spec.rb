@@ -18,8 +18,11 @@ RSpec.describe Omnizip::Formats::Native do
 
   # The pure-Ruby path, bypassing the routing, for comparison.
   def ruby_cabinet(path)
+    ENV["OMNIZIP_MICROSOFT_PURE_RUBY"] = "1"
     parser = Omnizip::Formats::CAB::Parser.new(Omnizip::Formats::System::IOSystem.new)
     parser.parse(path)
+  ensure
+    ENV.delete("OMNIZIP_MICROSOFT_PURE_RUBY")
   end
 
   def native_available?

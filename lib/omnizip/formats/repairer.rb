@@ -29,6 +29,11 @@ module Omnizip
         skip_corrupted = options.fetch(:skip_corrupted, true)
         rebuild_index = options.fetch(:rebuild_index, true)
 
+        if @format == :cab && Native.available?
+          native = repair_native(output, skip_corrupted, rebuild_index)
+          return native if native
+        end
+
         begin
           # Parse with salvage mode enabled
           parser_class = FormatDetector.format_to_parser(@format)
@@ -75,6 +80,11 @@ module Omnizip
       def salvage(output_dir:)
         FileUtils.mkdir_p(output_dir)
 
+        if @format == :cab && Native.available?
+          native = salvage_native(output_dir)
+          return native if native
+        end
+
         parser_class = FormatDetector.format_to_parser(@format)
         io_system = System::IOSystem.new
         archive = parser_class.new(io_system).parse(@path)
@@ -102,6 +112,55 @@ module Omnizip
       end
 
       private
+
+      # Salvage through the Rust engine (CAB). Returns nil when the engine
+      # rejects the archive so the Ruby path runs unchanged.
+      def salvage_native(output_dir)
+        result = Native.salvage_cab(::File.binread(@path))
+        stats = result["stats"]
+        @recovery_stats = {
+          recovered: stats["recovered"],
+          failed: stats["failed"],
+          partial: stats["partial"],
+        }
+        salvaged = result["files"].map do |name, content|
+          output_path = File.join(output_dir, name)
+          FileUtils.mkdir_p(File.dirname(output_path))
+          File.write(output_path, content, mode: "wb")
+          name
+        end
+        SalvageReport.new(
+          output_dir: output_dir,
+          stats: @recovery_stats,
+          salvaged_files: salvaged,
+        )
+      rescue RuntimeError
+        nil
+      end
+
+      # Repair through the Rust engine (CAB): salvages whole files and
+      # rebuilds an MSZIP cabinet. Returns nil when the engine rejects the
+      # archive so the Ruby path produces its own failure report.
+      def repair_native(output, skip_corrupted, rebuild_index)
+        result = Native.repair_cab(::File.binread(@path), skip_corrupted)
+        stats = result["stats"]
+        @recovery_stats = {
+          recovered: stats["recovered"],
+          failed: stats["failed"],
+          partial: stats["partial"],
+        }
+        ::File.binwrite(output, result["output"]) if result["success"] && rebuild_index
+        RepairReport.new(
+          success: result["success"],
+          original_file: @path,
+          repaired_file: output,
+          stats: @recovery_stats,
+          recovered_files: result["recovered_files"],
+          error: result["error"],
+        )
+      rescue RuntimeError
+        nil
+      end
 
       def extract_recoverable_files(archive, skip_corrupted)
         recovered = []

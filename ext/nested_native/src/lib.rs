@@ -58,6 +58,23 @@ fn extract_recursive(data: RString, source_name: String) -> Result<RArray, Error
     pairs(&ruby, out)
 }
 
+/// Recursively extract, then keep only the files named in `names` or
+/// matching the glob `filter` (explicit names win over the filter; both
+/// force recursion, the Ruby `Archive#extract` selection rules).
+fn extract_selected(
+    data: RString,
+    source_name: String,
+    names: Option<Vec<String>>,
+    filter: Option<String>,
+) -> Result<RArray, Error> {
+    let data = data.to_bytes();
+    let ruby = Ruby::get().expect("Ruby VM available in extension calls");
+    let out =
+        omnizip::nested::extract_selected(&data, &source_name, names.as_deref(), filter.as_deref())
+            .map_err(error)?;
+    pairs(&ruby, out)
+}
+
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
     // SAFETY: see the declaration above — runs inside this extension's init.
@@ -72,5 +89,6 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.define_module_function("detect", function!(detect, 1))?;
     module.define_module_function("extract", function!(extract, 2))?;
     module.define_module_function("extract_recursive", function!(extract_recursive, 2))?;
+    module.define_module_function("extract_selected", function!(extract_selected, 4))?;
     Ok(())
 }

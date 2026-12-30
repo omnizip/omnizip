@@ -82,6 +82,15 @@ module Omnizip
             # Prepare topics from files
             topics = prepare_topics
 
+            if Native.available?
+              begin
+                return generate_native(output_file, version, database_name,
+                                       control_char, case_sensitive, topics)
+              rescue RuntimeError, RangeError
+                # Fall through to the pure-Ruby compressor on engine error.
+              end
+            end
+
             # Build QuickHelp structure
             structure_builder = StructureBuilder.new(
               version: version,
@@ -104,6 +113,29 @@ module Omnizip
           end
 
           private
+
+          # Write the QuickHelp database through the Rust engine.
+          def generate_native(output_file, version, database_name, control_char,
+                              case_sensitive, topics)
+            writer = Native::QuickHelpWriter.new
+            writer.set_version(version)
+            writer.set_database_name(database_name)
+            writer.set_control_character(control_char)
+            writer.set_case_sensitive(case_sensitive)
+            topics.each do |topic|
+              writer.add_topic_with_compression(
+                topic[:context], topic[:text], topic[:compress]
+              )
+            end
+            bytes = writer.build
+            output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
+            begin
+              @io_system.write(output_handle, bytes)
+            ensure
+              @io_system.close(output_handle)
+            end
+            bytes.bytesize
+          end
 
           # Prepare topics from added files
           #
