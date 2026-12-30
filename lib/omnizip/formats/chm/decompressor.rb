@@ -76,26 +76,12 @@ module Omnizip
         # @param output_path [String] Output path for extracted file
         # @return [void]
         def extract(file, output_path)
-          raise ArgumentError, "File is nil" if file.nil?
-          raise ArgumentError, "File section is nil" if file.section.nil?
+          validate_file!(file)
 
-          # allowed: native-tier attribute exposed by the Rust-backed parser model
-          native = @chm.respond_to?(:native_chm) ? @chm.native_chm : nil
-          if native
-            begin
-              data = native.extract(file.filename)
-              unless data.nil?
-                output_handle = @io_system.open(output_path, Constants::MODE_WRITE)
-                begin
-                  output_handle.write(data)
-                ensure
-                  output_handle.close
-                end
-                return nil
-              end
-            rescue RuntimeError
-              # Fall through to the pure-Ruby extractor on engine error.
-            end
+          native_data = native_extract(file)
+          unless native_data.nil?
+            write_output_file(output_path) { |handle| handle.write(native_data) }
+            return nil
           end
 
           # Handle empty files
@@ -104,14 +90,23 @@ module Omnizip
             return
           end
 
-          case file.section.id
-          when 0
-            extract_uncompressed(file, output_path)
-          when 1
-            extract_compressed(file, output_path)
-          else
-            raise Omnizip::Formats::FormatError, "Invalid section ID: #{file.section.id}"
+          write_output_file(output_path) do |handle|
+            write_file_data(file, handle)
           end
+        end
+
+        # Read a file from the CHM archive into memory
+        # @param file [Models::CHMFile] File to read
+        # @return [String] Binary file contents
+        def read(file)
+          validate_file!(file)
+
+          native_data = native_extract(file)
+          return native_data unless native_data.nil?
+
+          output_handle = System::MemoryHandle.new("", Constants::MODE_WRITE)
+          write_file_data(file, output_handle) unless file.empty?
+          output_handle.buffer
         end
 
         # Find a file by name using fast_find
@@ -131,10 +126,44 @@ module Omnizip
 
         private
 
-        # Extract uncompressed file (section 0)
-        def extract_uncompressed(file, output_path)
-          output_handle = @io_system.open(output_path, Constants::MODE_WRITE)
+        def validate_file!(file)
+          raise ArgumentError, "File is nil" if file.nil?
+          raise ArgumentError, "File section is nil" if file.section.nil?
+        end
 
+        def native_extract(file)
+          # allowed: native-tier attribute exposed by the Rust-backed parser model
+          native = @chm.respond_to?(:native_chm) ? @chm.native_chm : nil
+          return nil unless native
+
+          native.extract(file.filename)
+        rescue RuntimeError
+          # Fall through to the pure-Ruby extractor on engine error.
+          nil
+        end
+
+        def write_output_file(output_path)
+          output_handle = @io_system.open(output_path, Constants::MODE_WRITE)
+          begin
+            yield output_handle
+          ensure
+            output_handle.close
+          end
+        end
+
+        def write_file_data(file, output_handle)
+          case file.section.id
+          when 0
+            write_uncompressed(file, output_handle)
+          when 1
+            write_compressed(file, output_handle)
+          else
+            raise Omnizip::Formats::FormatError, "Invalid section ID: #{file.section.id}"
+          end
+        end
+
+        # Write uncompressed file (section 0) to an output handle
+        def write_uncompressed(file, output_handle)
           # Seek to file data
           offset = @chm.sec0.offset + file.offset
           @input_handle.seek(offset, Constants::SEEK_START)
@@ -161,12 +190,10 @@ module Omnizip
             output_handle.write(data)
             remaining -= data.length
           end
-
-          output_handle.close
         end
 
-        # Extract compressed file (section 1, MSCompressed/LZX)
-        def extract_compressed(file, output_path)
+        # Write compressed file (section 1, MSCompressed/LZX) to an output handle
+        def write_compressed(file, output_handle)
           # Initialize LZX decompressor if needed
           init_lzx(file) unless lzx_ready?(file)
 
@@ -192,10 +219,8 @@ module Omnizip
           # Save input position for next extraction
           @lzx_input_offset = @input_handle.tell
 
-          # Write buffer to file
-          output_handle = @io_system.open(output_path, Constants::MODE_WRITE)
+          # Write buffer to output handle
           output_handle.write(memory_output.buffer)
-          output_handle.close
         end
 
         # Check if LZX state is ready for this file

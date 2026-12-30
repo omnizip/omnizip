@@ -235,6 +235,22 @@ RSpec.describe Omnizip::Formats::CHM::Compressor do
 
       decompressor.close
     end
+
+    it "reads file contents into memory" do
+      content = "<html><body>Read me</body></html>"
+      source = create_temp_file("read.html", content)
+      compressor.add_file(source, "/read.html", section: :uncompressed)
+
+      chm_file = File.join(temp_dir, "read.chm")
+      compressor.generate(chm_file)
+
+      decompressor = Omnizip::Formats::CHM::Decompressor.new
+      chm = decompressor.open(chm_file)
+      file = chm.find_file("/read.html")
+
+      expect(decompressor.read(file)).to eq(content.b)
+      decompressor.close
+    end
   end
 
   describe "system files generation" do
