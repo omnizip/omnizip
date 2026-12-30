@@ -87,6 +87,14 @@ module Omnizip
                   "window_bits must be 15-21, got #{@window_bits}"
           end
 
+          if Native.available?
+            begin
+              return generate_native(output_file)
+            rescue RuntimeError, RangeError
+              # Fall through to the pure-Ruby compressor on engine error.
+            end
+          end
+
           # Open output file
           output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
 
@@ -117,6 +125,34 @@ module Omnizip
         end
 
         private
+
+        # Write the CHM archive through the Rust engine: the same wire
+        # layout, directory chunks and section streaming as the Ruby
+        # compressor.
+        def generate_native(output_file)
+          writer = Native::ChmWriter.new
+          writer.set_timestamp(@timestamp)
+          writer.set_language_id(@language_id)
+          writer.set_window_bits(@window_bits)
+          @files.each do |entry|
+            writer.add_file_with_section(
+              entry[:chm_path],
+              ::File.binread(entry[:source]),
+              entry[:section].to_s,
+            )
+          end
+          bytes = writer.build
+          output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
+          begin
+            @io_system.write(output_handle, bytes)
+            output_handle.tell
+          ensure
+            output_handle.close
+          end
+        rescue StandardError
+          FileUtils.rm_f(output_file)
+          raise
+        end
 
         # Organize files into sections
         def organize_sections

@@ -121,6 +121,11 @@ module Omnizip
       def save(output: nil)
         output ||= @path
 
+        if @format == :cab && Native.available?
+          native = save_native(output)
+          return native if native
+        end
+
         # Parse original archive
         archive = @parser_class.new.parse(@path)
 
@@ -168,6 +173,36 @@ module Omnizip
       end
 
       private
+
+      # Rebuild through the Rust engine (CAB): the engine replays the
+      # queued modifications and writes an MSZIP cabinet. Returns nil on
+      # an engine rejection so the Ruby path produces its own report.
+      def save_native(output)
+        modifier = Native::Modifier.new(::File.binread(@path))
+        @modifications.each do |mod|
+          case mod[:action]
+          when :add then modifier.add_file(mod[:name], mod[:data])
+          when :update then modifier.update_file(mod[:name], mod[:data])
+          when :remove then modifier.remove_file(mod[:name])
+          when :rename then modifier.rename_file(mod[:old_name], mod[:new_name])
+          end
+        end
+        result = modifier.save
+        ::File.binwrite(output, result["output"]) if result["success"]
+        ModificationReport.new(
+          success: result["success"],
+          original: @path,
+          output: output,
+          modifications: @modifications.count,
+          added: @modifications.count { |m| m[:action] == :add },
+          updated: @modifications.count { |m| m[:action] == :update },
+          removed: @modifications.count { |m| m[:action] == :remove },
+          renamed: @modifications.count { |m| m[:action] == :rename },
+          error: result["error"],
+        )
+      rescue RuntimeError
+        nil
+      end
 
       def apply_modifications(archive)
         # Start with existing files

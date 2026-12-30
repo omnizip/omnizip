@@ -33,6 +33,8 @@ module Omnizip
         PARSE_MESSAGES = {
           /unexpected end of data while reading CFHEADER/i => "Cannot read CAB header",
           /invalid signature/i => "Invalid CAB signature",
+          /invalid CFHEADER folder count: 0x0/i => "No folders in cabinet",
+          /invalid CFHEADER file count: 0x0/i => "No files in cabinet",
         }.freeze
 
         def ruby_parser_message(message)
@@ -59,6 +61,9 @@ module Omnizip
           # BinData parser's would.
           cabinet.flags = native.flags
           cabinet.set_blocks_info(0, native.data_resv)
+          assign_cabinet_names(cabinet, bytes)
+          raise ParseError, "No folders in cabinet" if native.folders.empty?
+          raise ParseError, "No files in cabinet" if native.files.empty?
 
           native.folders.each do |folder|
             model = Models::Folder.new(cabinet, folder["data_start"])
@@ -91,6 +96,43 @@ module Omnizip
           cabinet.native_cabinet = native
           cabinet.native_bytes = bytes
           cabinet
+        end
+
+        # Read the prev/next cabinet names from the raw header bytes. The
+        # engine keeps only the flag bits, but the BinData parser exposes
+        # the names (and the multi-part contracts read them).
+        def assign_cabinet_names(cabinet, bytes)
+          offset = Constants::CFHEADER_SIZE
+          flags = cabinet.flags
+          if flags.anybits?(Constants::FLAG_RESERVE_PRESENT)
+            return if bytes.bytesize < offset + Constants::CFHEADER_EXT_SIZE
+
+            header_resv = bytes.byteslice(offset, 2).unpack1("v")
+            offset += Constants::CFHEADER_EXT_SIZE + header_resv
+          end
+          if flags.anybits?(Constants::FLAG_PREV_CABINET)
+            cabinet.prevname, offset = read_cab_string(bytes, offset)
+            _previnfo, offset = read_cab_string(bytes, offset, permit_empty: true)
+          end
+          return unless flags.anybits?(Constants::FLAG_NEXT_CABINET)
+
+          cabinet.nextname, = read_cab_string(bytes, offset)
+        end
+
+        # Read a NUL-terminated header string (the Ruby parser's
+        # `read_string` contract) starting at `offset`.
+        def read_cab_string(bytes, offset, permit_empty: false)
+          slice = bytes.byteslice(offset, 256)
+          raise ParseError, "Cannot read string" if slice.nil? || slice.empty?
+
+          null_pos = slice.index("\x00")
+          raise ParseError, "String not null-terminated" if null_pos.nil?
+
+          if null_pos.zero? && !permit_empty
+            raise ParseError, "Empty string not permitted"
+          end
+
+          [slice.byteslice(0, null_pos), offset + null_pos + 1]
         end
 
         # Decode the DOS date/time words (the Ruby parser's math).

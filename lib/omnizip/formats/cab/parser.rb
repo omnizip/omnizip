@@ -20,6 +20,8 @@ module Omnizip
         # @return [Models::Cabinet] Parsed cabinet
         # @raise [ParseError] if the file is not a valid CAB
         def parse(filename)
+          return CAB::NativeBridge.cabinet_for(filename) if Native.available?
+
           handle = @io_system.open(filename, Constants::MODE_READ)
           cabinet = parse_handle(handle, filename)
           @io_system.close(handle)

@@ -70,6 +70,14 @@ module Omnizip
             raise ArgumentError, "Invalid version" unless %i[winhelp3
                                                              winhelp4].include?(@version)
 
+            if Native.available?
+              begin
+                return generate_native(output_file)
+              rescue RuntimeError, RangeError
+                # Fall through to the pure-Ruby compressor on engine error.
+              end
+            end
+
             # Build structure
             structure = build_structure
 
@@ -83,6 +91,23 @@ module Omnizip
           end
 
           private
+
+          # Write the WinHelp file through the Rust engine.
+          def generate_native(output_file)
+            writer = Native::WinHelpWriter.new
+            writer.set_version(@version.to_s)
+            @internal_files.each do |name, data|
+              writer.add_internal_file(name, data)
+            end
+            bytes = writer.build
+            output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
+            begin
+              @io_system.write(output_handle, bytes)
+            ensure
+              @io_system.close(output_handle)
+            end
+            bytes.bytesize
+          end
 
           # Build complete WinHelp structure
           #

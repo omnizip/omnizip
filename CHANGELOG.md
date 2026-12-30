@@ -8,6 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The Microsoft-formats and nested-extraction features are wired to the
+  Rust engine through the in-gem magnus extensions on every entry point:
+  - `Omnizip::Formats::CAB::Parser`, `KWAJ::Parser` and `SZDD::Parser`
+    parse through the engine (`Formats.open` and the streaming parser
+    follow), and `Formats.open` reads CHM through it.
+  - `Validator#validate`, `Repairer#salvage` / `#repair` and
+    `Modifier#save` run on the engine's validator, salvage/repair and
+    modifier (the previous Ruby repair/modify rebuild raised and
+    reported failure).
+  - The CAB, CHM, LIT, HLP (QuickHelp and WinHelp), SZDD and KWAJ
+    compressors write through the engine's writers, byte-identical to
+    the Ruby reference for the same inputs (CAB LZX/Quantum now emit the
+    window bits and continuous stream the Rust writer fixes).
+  - `Omnizip::Extraction::Archive#extract` with `files:` / `filter:` on
+    a recursive extraction runs the engine's `extract_selected`
+    selection pass instead of extracting everything and filtering in
+    Ruby.
 - Pure-Ruby TAR reader: consumes pax extended headers (`x` — `path`,
   `linkpath`), GNU long names/links (`L`/`K`) and skips global (`g`)
   headers, matching the Rust reader; metadata headers are no longer
@@ -42,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diffs. The installed-gem smoke reports its binding layer.
 
 ### Changed
+- Both in-gem native extensions (`microsoft_native`, `nested_native`)
+  now pin the unified `omnizip` crate at `0.21.153` (the current engine
+  release, matching the vendored cdylib), so the Microsoft-format and
+  nested-extraction features ride the same engine fixes as the codec
+  and archive tiers.
 - The ffi gem is the only binding layer for the Rust cdylib on every
   engine (MRI included): Fiddle is slower and its C extension is
   Ractor-unsafe, so the main Ractor no longer prefers it. Speed on MRI

@@ -160,7 +160,7 @@ module Omnizip
       # @example
       #   archive = Omnizip::Formats.open('unknown.archive')
       #   archive.files.each { |f| puts f.name }
-      def open(path, **)
+      def open(path, **options)
         format = detect_format(path)
         parser_class = FormatDetector.parser_for(path)
 
@@ -171,7 +171,14 @@ module Omnizip
 
         case format
         when :chm
-          File.open(path, "rb") { |io| parser_class.new(io).parse(**) }
+          if Native.available? && options.empty?
+            begin
+              return NativeFormatBridge.chm_header(path)
+            rescue RuntimeError
+              # Fall back to the pure-Ruby parser on engine error.
+            end
+          end
+          File.open(path, "rb") { |io| parser_class.new(io).parse(**options) }
         when :oab
           raise UnsupportedFormatError,
                 "OAB patches have no parsed archive form; " \

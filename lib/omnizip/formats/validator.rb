@@ -29,6 +29,9 @@ module Omnizip
       #   puts "Valid: #{report.valid?}"
       #   puts "Errors: #{report.errors}"
       def validate
+        native = validate_native
+        return native if native
+
         detect_format
 
         case @level
@@ -51,6 +54,32 @@ module Omnizip
       end
 
       private
+
+      # Validate through the Rust engine when the path is a readable
+      # archive the engine recognises. Returns nil (falling back to the
+      # Ruby checks) when the engine is unavailable, the file is missing
+      # or unreadable, or the engine cannot detect the format — the Ruby
+      # diagnostics stay authoritative on those paths.
+      def validate_native
+        return nil unless Native.available?
+        return nil unless File.file?(@path) && File.readable?(@path)
+        return nil unless FormatDetector.detect(@path)
+
+        result = Native.validate(::File.binread(@path), @level.to_s)
+        format = result["format"]
+        return nil unless format
+
+        ValidationReport.new(
+          valid: result["valid"],
+          format: format.to_sym,
+          level: result["level"].to_sym,
+          errors: result["errors"],
+          warnings: result["warnings"],
+          path: @path,
+        )
+      rescue StandardError
+        nil
+      end
 
       def detect_format
         @format = FormatDetector.detect(@path)

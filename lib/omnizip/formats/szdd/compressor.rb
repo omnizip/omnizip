@@ -39,6 +39,14 @@ module Omnizip
           validate_format(format)
           validate_missing_char(missing_char) if missing_char
 
+          if Native.available?
+            begin
+              return compress_native(input_file, output_file, format, missing_char)
+            rescue RuntimeError, RangeError
+              # Fall through to the pure-Ruby compressor on engine error.
+            end
+          end
+
           input_handle = @io_system.open(input_file, Constants::MODE_READ)
           output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
 
@@ -99,6 +107,15 @@ module Omnizip
           validate_format(format)
           validate_missing_char(missing_char) if missing_char
 
+          if Native.available?
+            begin
+              bytes = Native.szdd_compress(data, format.to_s, missing_char&.ord)
+              return write_native_output(output_file, bytes)
+            rescue RuntimeError, RangeError
+              # Fall through to the pure-Ruby compressor on engine error.
+            end
+          end
+
           input_handle = System::MemoryHandle.new(data)
           output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
 
@@ -135,6 +152,32 @@ module Omnizip
         end
 
         private
+
+        # Compress a file through the Rust engine (the engine produces the
+        # complete SZDD file: header plus LZSS stream).
+        def compress_native(input_file, output_file, format, missing_char)
+          handle = @io_system.open(input_file, Constants::MODE_READ)
+          begin
+            size = @io_system.seek(handle, 0, Constants::SEEK_END)
+            @io_system.seek(handle, 0, Constants::SEEK_START)
+            data = @io_system.read(handle, size)
+          ensure
+            @io_system.close(handle)
+          end
+          bytes = Native.szdd_compress(data, format.to_s, missing_char&.ord)
+          write_native_output(output_file, bytes)
+        end
+
+        # Write engine-produced bytes through the configured I/O system.
+        def write_native_output(output_file, bytes)
+          output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
+          begin
+            @io_system.write(output_handle, bytes)
+          ensure
+            @io_system.close(output_handle)
+          end
+          bytes.bytesize
+        end
 
         # Write SZDD header to output
         #

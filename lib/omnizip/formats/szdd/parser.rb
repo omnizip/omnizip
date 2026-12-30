@@ -28,10 +28,38 @@ module Omnizip
         # @return [Models::SZDDHeader] Parsed header
         # @raise [Errors::ParseError] if the file is not a valid SZDD
         def parse(filename)
+          if Native.available?
+            begin
+              return native_parse(filename)
+            rescue SystemCallError => e
+              raise IOError, "Cannot open file #{filename}: #{e.message}"
+            rescue RuntimeError
+              # Fall through to the pure-Ruby parser on any engine error.
+            end
+          end
           handle = @io_system.open(filename, Constants::MODE_READ)
           header = parse_handle(handle, filename)
           @io_system.close(handle)
           header
+        end
+
+        # Parse the SZDD header through the Rust engine.
+        #
+        # @param filename [String] Path to the SZDD file
+        # @return [Models::SZDDHeader]
+        def native_parse(filename)
+          info = Native.szdd_parse(::File.binread(filename))
+          format = if info["format"] == "qbasic"
+                     Models::SZDDHeader::FORMAT_QBASIC
+                   else
+                     Models::SZDDHeader::FORMAT_NORMAL
+                   end
+          Models::SZDDHeader.new(
+            format: format,
+            length: info["length"],
+            missing_char: info["missing_char"]&.chr,
+            filename: filename,
+          )
         end
 
         # Parse SZDD header from an already-open handle

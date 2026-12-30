@@ -57,6 +57,14 @@ module Omnizip
           raise ArgumentError, "No files added to archive" if @files.empty?
           raise ArgumentError, "Version must be 1" unless version == 1
 
+          if Native.available?
+            begin
+              return generate_native(output_file, version, language_id, creator_id)
+            rescue RuntimeError, RangeError
+              # Fall through to the pure-Ruby compressor on engine error.
+            end
+          end
+
           # Prepare file data
           file_data = prepare_files
 
@@ -80,6 +88,29 @@ module Omnizip
         end
 
         private
+
+        # Write the LIT archive through the Rust engine (the Ruby random
+        # header GUID and current timestamp are supplied so the layout
+        # matches the pure-Ruby writer).
+        def generate_native(output_file, version, language_id, creator_id)
+          writer = Native::LitWriter.new
+          writer.set_version(version)
+          writer.set_language_id(language_id)
+          writer.set_creator_id(creator_id)
+          writer.set_timestamp(Time.now.to_i)
+          writer.set_header_guid(GuidGenerator.generate)
+          prepare_files.each do |file_info|
+            writer.add_file(file_info[:lit_path], file_info[:data])
+          end
+          bytes = writer.build
+          output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
+          begin
+            @io_system.write(output_handle, bytes)
+          ensure
+            @io_system.close(output_handle)
+          end
+          bytes.bytesize
+        end
 
         # Write complete LIT file
         #

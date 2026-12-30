@@ -50,6 +50,15 @@ module Omnizip
 
           validate_compression_type(compression_type)
 
+          if Native.available? && compression_type != :mszip
+            begin
+              return compress_native(input_file, output_file, compression_type,
+                                     include_length, filename, extra_data)
+            rescue RuntimeError, RangeError
+              # Fall through to the pure-Ruby compressor on engine error.
+            end
+          end
+
           input_handle = @io_system.open(input_file, Constants::MODE_READ)
           output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
 
@@ -103,6 +112,17 @@ module Omnizip
 
           validate_compression_type(compression_type)
 
+          if Native.available? && compression_type != :mszip
+            begin
+              return write_kwaj_native(
+                data, output_file, compression_type, include_length,
+                filename, extra_data
+              )
+            rescue RuntimeError, RangeError
+              # Fall through to the pure-Ruby compressor on engine error.
+            end
+          end
+
           input_handle = System::MemoryHandle.new(data)
           output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
 
@@ -131,6 +151,37 @@ module Omnizip
         end
 
         private
+
+        # Compress a file through the Rust engine (header and payload in
+        # one pass).
+        def compress_native(input_file, output_file, compression_type,
+                            include_length, filename, extra_data)
+          handle = @io_system.open(input_file, Constants::MODE_READ)
+          begin
+            size = @io_system.seek(handle, 0, Constants::SEEK_END)
+            @io_system.seek(handle, 0, Constants::SEEK_START)
+            data = @io_system.read(handle, size)
+          ensure
+            @io_system.close(handle)
+          end
+          write_kwaj_native(data, output_file, compression_type, include_length,
+                            filename, extra_data)
+        end
+
+        # Write the engine's KWAJ bytes through the configured I/O system.
+        def write_kwaj_native(data, output_file, compression_type, include_length,
+                              filename, extra_data)
+          bytes = Native.kwaj_compress(
+            data, compression_type.to_s, include_length, filename, extra_data
+          )
+          output_handle = @io_system.open(output_file, Constants::MODE_WRITE)
+          begin
+            @io_system.write(output_handle, bytes)
+          ensure
+            @io_system.close(output_handle)
+          end
+          bytes.bytesize
+        end
 
         # Write KWAJ header to output
         #

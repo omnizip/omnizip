@@ -7,6 +7,11 @@ module Omnizip
     # (extract particular files / extract by filter) to share the
     # scaffolding that lives around the matching itself.
     class Selection
+      # The requested names / glob pattern (nil when the other mode is
+      # used). Read by the native tier, which applies the same selection
+      # rules inside the engine.
+      attr_reader :file_names, :filter
+
       def self.from_files(names)
         new(file_names: names)
       end

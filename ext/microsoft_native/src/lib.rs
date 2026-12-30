@@ -5,15 +5,23 @@
 
 use magnus::{function, method, prelude::*, wrap, Error, RArray, RHash, RString, Ruby};
 use omnizip::microsoft::cab::structures::CompressionMethod;
+use omnizip::microsoft::cab::writer::{CabWriter, WriterCompression};
+use omnizip::microsoft::chm::writer::{ChmSection, ChmWriter};
 use omnizip::microsoft::chm::Chm;
+use omnizip::microsoft::hlp::writer::{QuickHelpWriter, SystemFileOptions, WinHelpWriter};
 use omnizip::microsoft::hlp::{Hlp, WinHelpVersion};
 use omnizip::microsoft::installshield::{
     self, Compression as InstallShieldCompression, InstallShieldCabinet,
 };
+use omnizip::microsoft::kwaj::{KwajCompression, KwajOptions};
+use omnizip::microsoft::lit::writer::LitWriter;
 use omnizip::microsoft::lit::Lit;
+use omnizip::microsoft::modifier::Modifier;
 use omnizip::microsoft::szdd::SzddFormat;
-use omnizip::microsoft::{kwaj, oab, szdd};
+use omnizip::microsoft::validator::{ValidationLevel, Validator};
+use omnizip::microsoft::{kwaj, oab, repairer, szdd};
 use omnizip::microsoft::{Cabinet, Format};
+use std::cell::RefCell;
 use std::path::Path;
 
 // `ruby/internal/intern/load.h`: marks the extension being initialized
@@ -197,6 +205,477 @@ impl RCabinet {
     }
 }
 
+// ---------------------------------------------------------------------------
+// Validation, repair, modification — the Rust tools behind the Ruby
+// Validator, Repairer and Modifier classes.
+// ---------------------------------------------------------------------------
+
+fn format_symbol(format: Format) -> &'static str {
+    match format {
+        Format::Cab => "cab",
+        Format::Chm => "chm",
+        Format::Hlp => "hlp",
+        Format::Kwaj => "kwaj",
+        Format::Szdd => "szdd",
+        Format::Lit => "lit",
+        Format::Oab => "oab",
+        Format::InstallShield => "installshield",
+    }
+}
+
+fn validation_level_name(level: ValidationLevel) -> &'static str {
+    match level {
+        ValidationLevel::Quick => "quick",
+        ValidationLevel::Standard => "standard",
+        ValidationLevel::Thorough => "thorough",
+    }
+}
+
+fn string_array(values: &[String]) -> Result<RArray, Error> {
+    let ruby = ruby();
+    let array = ruby.ary_new();
+    for value in values {
+        array.push(value.as_str())?;
+    }
+    Ok(array)
+}
+
+/// Validate archive bytes at `level` ("quick" / "standard" / "thorough"),
+/// returning `{valid, format, level, errors, warnings}`.
+fn validate(data: RString, level: String) -> Result<RHash, Error> {
+    let level = match level.as_str() {
+        "quick" => ValidationLevel::Quick,
+        "standard" => ValidationLevel::Standard,
+        "thorough" => ValidationLevel::Thorough,
+        other => return Err(error(format!("unknown validation level `{other}`"))),
+    };
+    let report = Validator::with_level(data.to_bytes().to_vec(), level).validate();
+    let hash = ruby().hash_new();
+    hash.aset("valid", report.valid)?;
+    hash.aset("level", validation_level_name(report.level))?;
+    match report.format {
+        Some(format) => hash.aset("format", format_symbol(format))?,
+        None => hash.aset("format", ruby().qnil())?,
+    }
+    hash.aset("errors", string_array(&report.errors)?)?;
+    hash.aset("warnings", string_array(&report.warnings)?)?;
+    Ok(hash)
+}
+
+fn repair_stats_hash(stats: &repairer::RepairStats) -> Result<RHash, Error> {
+    let hash = ruby().hash_new();
+    hash.aset("recovered", stats.recovered)?;
+    hash.aset("failed", stats.failed)?;
+    hash.aset("partial", stats.partial)?;
+    Ok(hash)
+}
+
+/// Salvage recoverable files from a possibly corrupted CAB:
+/// `{stats: {recovered, failed, partial}, files: [[name, content], ...]}`.
+fn salvage_cab(data: RString) -> Result<RHash, Error> {
+    let report = repairer::salvage_cab(&data.to_bytes());
+    let ruby = ruby();
+    let hash = ruby.hash_new();
+    hash.aset("stats", repair_stats_hash(&report.stats)?)?;
+    let files = ruby.ary_new();
+    for (name, content) in &report.files {
+        let pair = ruby.ary_new();
+        pair.push(name.as_str())?;
+        pair.push(bytes_string(content))?;
+        files.push(pair)?;
+    }
+    hash.aset("files", files)?;
+    Ok(hash)
+}
+
+/// Repair a CAB by salvaging whole files and rebuilding an MSZIP cabinet:
+/// `{success, stats, recovered_files, output, error}`.
+fn repair_cab(data: RString, skip_corrupted: bool) -> Result<RHash, Error> {
+    let report = repairer::repair_cab(&data.to_bytes(), skip_corrupted);
+    let hash = ruby().hash_new();
+    hash.aset("success", report.success)?;
+    hash.aset("stats", repair_stats_hash(&report.stats)?)?;
+    hash.aset("recovered_files", string_array(&report.recovered_files)?)?;
+    match &report.repaired_bytes {
+        Some(bytes) => hash.aset("output", bytes_string(bytes))?,
+        None => hash.aset("output", ruby().qnil())?,
+    }
+    match &report.error {
+        Some(message) => hash.aset("error", message.as_str())?,
+        None => hash.aset("error", ruby().qnil())?,
+    }
+    Ok(hash)
+}
+
+/// Queues modifications against CAB bytes and rebuilds the cabinet
+/// (the Rust twin of `Omnizip::Formats::Modifier`).
+#[wrap(class = "Omnizip::Formats::Native::Modifier", free_immediately)]
+struct RModifier(RefCell<Modifier>);
+
+impl RModifier {
+    fn new(data: RString) -> Self {
+        Self(RefCell::new(Modifier::new(data.to_bytes().to_vec())))
+    }
+
+    fn add_file(&self, name: String, data: RString) {
+        self.0.borrow_mut().add_file(name, data.to_bytes().to_vec());
+    }
+
+    fn update_file(&self, name: String, data: RString) {
+        self.0
+            .borrow_mut()
+            .update_file(name, data.to_bytes().to_vec());
+    }
+
+    fn remove_file(&self, name: String) {
+        self.0.borrow_mut().remove_file(name);
+    }
+
+    fn rename_file(&self, old_name: String, new_name: String) {
+        self.0.borrow_mut().rename_file(old_name, new_name);
+    }
+
+    fn save(&self) -> Result<RHash, Error> {
+        let report = self.0.borrow().save();
+        let hash = ruby().hash_new();
+        hash.aset("success", report.success)?;
+        hash.aset("added", report.added)?;
+        hash.aset("updated", report.updated)?;
+        hash.aset("removed", report.removed)?;
+        hash.aset("renamed", report.renamed)?;
+        if report.success {
+            hash.aset("output", bytes_string(&report.output))?;
+        } else {
+            hash.aset("output", ruby().qnil())?;
+        }
+        match &report.error {
+            Some(message) => hash.aset("error", message.as_str())?,
+            None => hash.aset("error", ruby().qnil())?,
+        }
+        Ok(hash)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Writers — the Rust twins of the Ruby Microsoft-format compressors.
+// ---------------------------------------------------------------------------
+
+/// CAB writer (single folder, single cabinet).
+#[wrap(class = "Omnizip::Formats::Native::CabWriter", free_immediately)]
+struct RCabWriter(RefCell<CabWriter>);
+
+impl RCabWriter {
+    fn new() -> Self {
+        Self(RefCell::new(CabWriter::new()))
+    }
+
+    fn set_compression(&self, compression: String) -> Result<(), Error> {
+        let value = match compression.as_str() {
+            "none" => WriterCompression::None,
+            "mszip" => WriterCompression::MsZip,
+            "lzx" => WriterCompression::Lzx,
+            "quantum" => WriterCompression::Quantum,
+            other => return Err(error(format!("unknown CAB compression `{other}`"))),
+        };
+        self.0.borrow_mut().set_compression(value);
+        Ok(())
+    }
+
+    fn set_set_id(&self, set_id: u16) {
+        self.0.borrow_mut().set_set_id(set_id);
+    }
+
+    fn set_cabinet_index(&self, cabinet_index: u16) {
+        self.0.borrow_mut().set_cabinet_index(cabinet_index);
+    }
+
+    fn add_file(&self, name: String, data: RString) {
+        self.0.borrow_mut().add_file(name, data.to_bytes().to_vec());
+    }
+
+    fn add_file_with_metadata(
+        &self,
+        name: String,
+        data: RString,
+        attributes: u16,
+        date: u16,
+        time: u16,
+    ) {
+        self.0.borrow_mut().add_file_with_metadata(
+            name,
+            data.to_bytes().to_vec(),
+            attributes,
+            date,
+            time,
+        );
+    }
+
+    fn build(&self) -> Result<RString, Error> {
+        let bytes = self.0.borrow().build().map_err(error)?;
+        Ok(bytes_string(&bytes))
+    }
+}
+
+/// CHM writer.
+#[wrap(class = "Omnizip::Formats::Native::ChmWriter", free_immediately)]
+struct RChmWriter(RefCell<ChmWriter>);
+
+impl RChmWriter {
+    fn new() -> Self {
+        Self(RefCell::new(ChmWriter::new()))
+    }
+
+    fn set_timestamp(&self, timestamp: u32) {
+        self.0.borrow_mut().set_timestamp(timestamp);
+    }
+
+    fn set_language_id(&self, language_id: u32) {
+        self.0.borrow_mut().set_language_id(language_id);
+    }
+
+    fn set_window_bits(&self, window_bits: u32) {
+        self.0.borrow_mut().set_window_bits(window_bits);
+    }
+
+    fn add_file(&self, name: String, data: RString) {
+        self.0.borrow_mut().add_file(name, data.to_bytes().to_vec());
+    }
+
+    fn add_file_with_section(
+        &self,
+        name: String,
+        data: RString,
+        section: String,
+    ) -> Result<(), Error> {
+        let section = match section.as_str() {
+            "compressed" => ChmSection::Compressed,
+            "uncompressed" => ChmSection::Uncompressed,
+            other => return Err(error(format!("unknown CHM section `{other}`"))),
+        };
+        self.0
+            .borrow_mut()
+            .add_file_with_section(name, data.to_bytes().to_vec(), section);
+        Ok(())
+    }
+
+    fn build(&self) -> Result<RString, Error> {
+        let bytes = self.0.borrow().build().map_err(error)?;
+        Ok(bytes_string(&bytes))
+    }
+}
+
+/// LIT writer.
+#[wrap(class = "Omnizip::Formats::Native::LitWriter", free_immediately)]
+struct RLitWriter(RefCell<LitWriter>);
+
+impl RLitWriter {
+    fn new() -> Self {
+        Self(RefCell::new(LitWriter::new()))
+    }
+
+    fn set_version(&self, version: u32) {
+        self.0.borrow_mut().set_version(version);
+    }
+
+    fn set_language_id(&self, language_id: u32) {
+        self.0.borrow_mut().set_language_id(language_id);
+    }
+
+    fn set_creator_id(&self, creator_id: u32) {
+        self.0.borrow_mut().set_creator_id(creator_id);
+    }
+
+    fn set_timestamp(&self, timestamp: u32) {
+        self.0.borrow_mut().set_timestamp(timestamp);
+    }
+
+    fn set_header_guid(&self, guid: RString) -> Result<(), Error> {
+        let bytes = guid.to_bytes();
+        let array: [u8; 16] = bytes
+            .as_ref()
+            .try_into()
+            .map_err(|_| error(format!("header GUID must be 16 bytes, got {}", bytes.len())))?;
+        self.0.borrow_mut().set_header_guid(array);
+        Ok(())
+    }
+
+    fn add_file(&self, lit_path: String, data: RString) {
+        self.0
+            .borrow_mut()
+            .add_file(lit_path, data.to_bytes().to_vec());
+    }
+
+    fn build(&self) -> Result<RString, Error> {
+        let bytes = self.0.borrow().build().map_err(error)?;
+        Ok(bytes_string(&bytes))
+    }
+}
+
+/// QuickHelp (`.HLP`) writer.
+#[wrap(class = "Omnizip::Formats::Native::QuickHelpWriter", free_immediately)]
+struct RQuickHelpWriter(RefCell<QuickHelpWriter>);
+
+impl RQuickHelpWriter {
+    fn new() -> Self {
+        Self(RefCell::new(QuickHelpWriter::new()))
+    }
+
+    fn set_version(&self, version: u16) {
+        self.0.borrow_mut().set_version(version);
+    }
+
+    fn set_database_name(&self, name: String) {
+        self.0.borrow_mut().set_database_name(name);
+    }
+
+    fn set_control_character(&self, value: i64) -> Result<(), Error> {
+        let control = u8::try_from(value)
+            .map_err(|_| error(format!("control character out of range: {value}")))?;
+        self.0.borrow_mut().set_control_character(control);
+        Ok(())
+    }
+
+    fn set_case_sensitive(&self, case_sensitive: bool) {
+        self.0.borrow_mut().set_case_sensitive(case_sensitive);
+    }
+
+    fn add_topic(&self, context: String, data: RString) {
+        self.0
+            .borrow_mut()
+            .add_topic(context, data.to_bytes().to_vec());
+    }
+
+    fn add_topic_with_compression(&self, context: String, data: RString, compress: bool) {
+        self.0
+            .borrow_mut()
+            .add_topic_with_compression(context, data.to_bytes().to_vec(), compress);
+    }
+
+    fn build(&self) -> Result<RString, Error> {
+        let bytes = self.0.borrow().build().map_err(error)?;
+        Ok(bytes_string(&bytes))
+    }
+}
+
+/// WinHelp 3.x/4.x writer.
+#[wrap(class = "Omnizip::Formats::Native::WinHelpWriter", free_immediately)]
+struct RWinHelpWriter(RefCell<WinHelpWriter>);
+
+impl RWinHelpWriter {
+    fn new() -> Self {
+        Self(RefCell::new(WinHelpWriter::new()))
+    }
+
+    fn set_version(&self, version: String) -> Result<(), Error> {
+        let value = match version.as_str() {
+            "winhelp3" | "v3" => WinHelpVersion::V3,
+            "winhelp4" | "v4" => WinHelpVersion::V4,
+            other => return Err(error(format!("unknown WinHelp version `{other}`"))),
+        };
+        self.0.borrow_mut().set_version(value);
+        Ok(())
+    }
+
+    fn add_internal_file(&self, name: String, data: RString) {
+        self.0
+            .borrow_mut()
+            .add_internal_file(name, data.to_bytes().to_vec());
+    }
+
+    fn add_system_file(
+        &self,
+        title: Option<String>,
+        copyright: Option<String>,
+        contents: Option<String>,
+    ) {
+        let mut options = SystemFileOptions::new();
+        if let Some(title) = title {
+            options = options.title(title);
+        }
+        if let Some(copyright) = copyright {
+            options = options.copyright(copyright);
+        }
+        if let Some(contents) = contents {
+            options = options.contents(contents);
+        }
+        self.0.borrow_mut().add_system_file(options);
+    }
+
+    fn add_topic_file(&self, topics: Vec<String>, compress: bool) {
+        self.0
+            .borrow_mut()
+            .add_topic_file_with_compression(topics, compress);
+    }
+
+    fn build(&self) -> Result<RString, Error> {
+        let bytes = self.0.borrow().build().map_err(error)?;
+        Ok(bytes_string(&bytes))
+    }
+}
+
+fn szdd_compress(
+    data: RString,
+    format: String,
+    missing_char: Option<i64>,
+) -> Result<RString, Error> {
+    let format = match format.as_str() {
+        "normal" => SzddFormat::Normal,
+        "qbasic" => SzddFormat::QBasic,
+        other => return Err(error(format!("unknown SZDD format `{other}`"))),
+    };
+    let missing = match missing_char {
+        Some(value) => Some(
+            u8::try_from(value)
+                .map_err(|_| error(format!("missing_char out of range: {value}")))?,
+        ),
+        None => None,
+    };
+    let bytes = szdd::compress(&data.to_bytes(), format, missing).map_err(error)?;
+    Ok(bytes_string(&bytes))
+}
+
+fn kwaj_compress(
+    data: RString,
+    compression: String,
+    include_length: bool,
+    filename: Option<String>,
+    extra_data: Option<RString>,
+) -> Result<RString, Error> {
+    let compression = match compression.as_str() {
+        "none" => KwajCompression::None,
+        "xor" => KwajCompression::Xor,
+        "szdd" => KwajCompression::Szdd,
+        other => return Err(error(format!("unsupported KWAJ compression `{other}`"))),
+    };
+    let options = KwajOptions {
+        compression,
+        include_length,
+        filename,
+        extra_data: extra_data.map(|value| value.to_bytes().to_vec()),
+    };
+    let bytes = kwaj::compress(&data.to_bytes(), &options).map_err(error)?;
+    Ok(bytes_string(&bytes))
+}
+
+fn oab_compress_full(data: RString, block_size: i64) -> Result<RString, Error> {
+    let block_size = usize::try_from(block_size)
+        .map_err(|_| error(format!("OAB block size out of range: {block_size}")))?;
+    let bytes = oab::compress_full(&data.to_bytes(), block_size).map_err(error)?;
+    Ok(bytes_string(&bytes))
+}
+
+fn oab_compress_incremental(
+    target: RString,
+    base: RString,
+    block_size: i64,
+) -> Result<RString, Error> {
+    let block_size = usize::try_from(block_size)
+        .map_err(|_| error(format!("OAB block size out of range: {block_size}")))?;
+    let bytes = oab::compress_incremental(&target.to_bytes(), &base.to_bytes(), block_size)
+        .map_err(error)?;
+    Ok(bytes_string(&bytes))
+}
+
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
     // SAFETY: see the declaration above — runs inside this extension's init.
@@ -327,6 +806,99 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     is.define_method("test_file", method!(RInstallShield::test_file, 1))?;
     is.define_method("test_file_with", method!(RInstallShield::test_file_with, 2))?;
     is.define_method("test_all", method!(RInstallShield::test_all, 0))?;
+
+    module.define_module_function("validate", function!(validate, 2))?;
+    module.define_module_function("salvage_cab", function!(salvage_cab, 1))?;
+    module.define_module_function("repair_cab", function!(repair_cab, 2))?;
+
+    let modifier = module.define_class("Modifier", ruby.class_object())?;
+    modifier.define_singleton_method("new", function!(RModifier::new, 1))?;
+    modifier.define_method("add_file", method!(RModifier::add_file, 2))?;
+    modifier.define_method("update_file", method!(RModifier::update_file, 2))?;
+    modifier.define_method("remove_file", method!(RModifier::remove_file, 1))?;
+    modifier.define_method("rename_file", method!(RModifier::rename_file, 2))?;
+    modifier.define_method("save", method!(RModifier::save, 0))?;
+
+    let cab_writer = module.define_class("CabWriter", ruby.class_object())?;
+    cab_writer.define_singleton_method("new", function!(RCabWriter::new, 0))?;
+    cab_writer.define_method("set_compression", method!(RCabWriter::set_compression, 1))?;
+    cab_writer.define_method("set_set_id", method!(RCabWriter::set_set_id, 1))?;
+    cab_writer.define_method(
+        "set_cabinet_index",
+        method!(RCabWriter::set_cabinet_index, 1),
+    )?;
+    cab_writer.define_method("add_file", method!(RCabWriter::add_file, 2))?;
+    cab_writer.define_method(
+        "add_file_with_metadata",
+        method!(RCabWriter::add_file_with_metadata, 5),
+    )?;
+    cab_writer.define_method("build", method!(RCabWriter::build, 0))?;
+
+    let chm_writer = module.define_class("ChmWriter", ruby.class_object())?;
+    chm_writer.define_singleton_method("new", function!(RChmWriter::new, 0))?;
+    chm_writer.define_method("set_timestamp", method!(RChmWriter::set_timestamp, 1))?;
+    chm_writer.define_method("set_language_id", method!(RChmWriter::set_language_id, 1))?;
+    chm_writer.define_method("set_window_bits", method!(RChmWriter::set_window_bits, 1))?;
+    chm_writer.define_method("add_file", method!(RChmWriter::add_file, 2))?;
+    chm_writer.define_method(
+        "add_file_with_section",
+        method!(RChmWriter::add_file_with_section, 3),
+    )?;
+    chm_writer.define_method("build", method!(RChmWriter::build, 0))?;
+
+    let lit_writer = module.define_class("LitWriter", ruby.class_object())?;
+    lit_writer.define_singleton_method("new", function!(RLitWriter::new, 0))?;
+    lit_writer.define_method("set_version", method!(RLitWriter::set_version, 1))?;
+    lit_writer.define_method("set_language_id", method!(RLitWriter::set_language_id, 1))?;
+    lit_writer.define_method("set_creator_id", method!(RLitWriter::set_creator_id, 1))?;
+    lit_writer.define_method("set_timestamp", method!(RLitWriter::set_timestamp, 1))?;
+    lit_writer.define_method("set_header_guid", method!(RLitWriter::set_header_guid, 1))?;
+    lit_writer.define_method("add_file", method!(RLitWriter::add_file, 2))?;
+    lit_writer.define_method("build", method!(RLitWriter::build, 0))?;
+
+    let quickhelp_writer = module.define_class("QuickHelpWriter", ruby.class_object())?;
+    quickhelp_writer.define_singleton_method("new", function!(RQuickHelpWriter::new, 0))?;
+    quickhelp_writer.define_method("set_version", method!(RQuickHelpWriter::set_version, 1))?;
+    quickhelp_writer.define_method(
+        "set_database_name",
+        method!(RQuickHelpWriter::set_database_name, 1),
+    )?;
+    quickhelp_writer.define_method(
+        "set_control_character",
+        method!(RQuickHelpWriter::set_control_character, 1),
+    )?;
+    quickhelp_writer.define_method(
+        "set_case_sensitive",
+        method!(RQuickHelpWriter::set_case_sensitive, 1),
+    )?;
+    quickhelp_writer.define_method("add_topic", method!(RQuickHelpWriter::add_topic, 2))?;
+    quickhelp_writer.define_method(
+        "add_topic_with_compression",
+        method!(RQuickHelpWriter::add_topic_with_compression, 3),
+    )?;
+    quickhelp_writer.define_method("build", method!(RQuickHelpWriter::build, 0))?;
+
+    let winhelp_writer = module.define_class("WinHelpWriter", ruby.class_object())?;
+    winhelp_writer.define_singleton_method("new", function!(RWinHelpWriter::new, 0))?;
+    winhelp_writer.define_method("set_version", method!(RWinHelpWriter::set_version, 1))?;
+    winhelp_writer.define_method(
+        "add_internal_file",
+        method!(RWinHelpWriter::add_internal_file, 2),
+    )?;
+    winhelp_writer.define_method(
+        "add_system_file",
+        method!(RWinHelpWriter::add_system_file, 3),
+    )?;
+    winhelp_writer.define_method("add_topic_file", method!(RWinHelpWriter::add_topic_file, 2))?;
+    winhelp_writer.define_method("build", method!(RWinHelpWriter::build, 0))?;
+
+    module.define_module_function("szdd_compress", function!(szdd_compress, 3))?;
+    module.define_module_function("kwaj_compress", function!(kwaj_compress, 5))?;
+    module.define_module_function("oab_compress_full", function!(oab_compress_full, 2))?;
+    module.define_module_function(
+        "oab_compress_incremental",
+        function!(oab_compress_incremental, 3),
+    )?;
     Ok(())
 }
 

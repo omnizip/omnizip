@@ -23,9 +23,35 @@ module Omnizip
         # @return [Models::KWAJHeader] Parsed header
         # @raise [Errors::ParseError] if the file is not a valid KWAJ
         def parse(filename)
+          if Native.available?
+            begin
+              return native_parse(filename)
+            rescue SystemCallError => e
+              raise IOError, "Cannot open file #{filename}: #{e.message}"
+            rescue RuntimeError
+              # Fall through to the pure-Ruby parser on any engine error.
+            end
+          end
           handle = @io_system.open(filename, Constants::MODE_READ)
           header = parse_handle(handle)
           @io_system.close(handle)
+          header
+        end
+
+        # Parse the KWAJ header through the Rust engine.
+        #
+        # @param filename [String] Path to the KWAJ file
+        # @return [Models::KWAJHeader]
+        def native_parse(filename)
+          info = Native.kwaj_parse(::File.binread(filename))
+          header = Models::KWAJHeader.new
+          header.comp_type = info["comp_type"]
+          header.data_offset = info["data_offset"]
+          header.headers = info["headers"]
+          header.length = info["length"]
+          header.filename = info["filename"]
+          header.extra = info["extra"]
+          header.extra_length = info["extra_length"]
           header
         end
 
