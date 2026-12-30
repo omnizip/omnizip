@@ -60,10 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Both in-gem native extensions (`microsoft_native`, `nested_native`)
-  now pin the unified `omnizip` crate at `0.21.153` (the current engine
+  now pin the unified `omnizip` crate at `0.21.154` (the current engine
   release, matching the vendored cdylib), so the Microsoft-format and
   nested-extraction features ride the same engine fixes as the codec
-  and archive tiers.
+  and archive tiers. Engine 0.21.154 closes the remaining ratio parity
+  gaps of the LZ4, LZ4HC and libdeflate encoders against their
+  reference CLIs (LZ4 −0.001%, LZ4HC +0.008%, libdeflate L6/L9
+  +0.32%/+0.39%).
 - The ffi gem is the only binding layer for the Rust cdylib on every
   engine (MRI included): Fiddle is slower and its C extension is
   Ractor-unsafe, so the main Ractor no longer prefers it. Speed on MRI
