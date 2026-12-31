@@ -179,6 +179,18 @@ Ractor apply to that Ractor only. PPMd8 is engine-only: without the cdylib
 it raises `Omnizip::RustBackendRequiredError` instead of producing output
 the decoder cannot read.
 
+Ruby 4.1 adds Ractor-local GC: each Ractor collects its own heap, so
+allocation-heavy parallel codec and archive work no longer contends on a
+single VM-wide GC, and `Ractor.new` no longer prints the experimental
+warning. The repeatable serial-vs-Ractor-parallel benchmark lives in
+`benchmark/ractor_benchmark.rb`; see
+link:docs/ractor-ruby-4.1.md[Ruby 4.1 Ractor-local GC and parallel
+compression] for methodology, options and limits. Results depend on CPU
+count, payload size and whether the Rust or pure-Ruby tier is active, and
+are not asserted by the test suite. `Ractor::Port` and `Ractor#value` are
+available on Ruby 4.0+; JRuby and TruffleRuby have no Ractor API and skip
+the Ractor specs while keeping the thread and pure-Ruby fallbacks.
+
 == Documentation
 
 * link:readme-docs/installation.adoc[Installation] ·
@@ -196,6 +208,7 @@ the decoder cannot read.
 * link:readme-docs/architecture.adoc[Architecture] ·
   link:docs/rust-backend.md[Rust backend] ·
   link:docs/compatibility.adoc[Compatibility] ·
+  link:docs/ractor-ruby-4.1.md[Ractor benchmark (Ruby 4.1)] ·
   link:docs/RAR_WRITE_SUPPORT.md[RAR write support]
 
 == Development
