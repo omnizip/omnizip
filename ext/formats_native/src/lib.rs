@@ -4,25 +4,23 @@
 //! and KWAJ / SZDD / OAB module functions.
 
 use magnus::{function, method, prelude::*, wrap, Error, RArray, RHash, RString, Ruby};
+use omnizip::cab::modifier::Modifier;
+use omnizip::cab::repairer;
 use omnizip::cab::structures::CompressionMethod;
 use omnizip::cab::writer::{CabWriter, WriterCompression};
+use omnizip::cab::Cabinet;
 use omnizip::chm::writer::{ChmSection, ChmWriter};
 use omnizip::chm::Chm;
+use omnizip::format_support::detect::{detect_format, FormatKind};
+use omnizip::format_support::validator::{ValidationLevel, Validator};
 use omnizip::hlp::writer::{QuickHelpWriter, SystemFileOptions, WinHelpWriter};
 use omnizip::hlp::{Hlp, WinHelpVersion};
-use omnizip::installshield::{
-    self, Compression as InstallShieldCompression, InstallShieldCabinet,
-};
+use omnizip::installshield::{self, Compression as InstallShieldCompression, InstallShieldCabinet};
 use omnizip::kwaj::{KwajCompression, KwajOptions};
 use omnizip::lit::writer::LitWriter;
 use omnizip::lit::Lit;
-use omnizip::cab::modifier::Modifier;
 use omnizip::szdd::SzddFormat;
-use omnizip::format_support::validator::{ValidationLevel, Validator};
 use omnizip::{kwaj, oab, szdd};
-use omnizip::cab::repairer;
-use omnizip::cab::Cabinet;
-use omnizip::format_support::detect::{detect_format, FormatKind};
 use std::cell::RefCell;
 use std::path::Path;
 
@@ -928,9 +926,7 @@ fn index_from(value: i64) -> Result<usize, Error> {
     usize::try_from(value).map_err(|_| error(format!("negative index {value}")))
 }
 
-fn failure_array(
-    failures: Vec<omnizip::installshield::FileFailure>,
-) -> Result<RArray, Error> {
+fn failure_array(failures: Vec<omnizip::installshield::FileFailure>) -> Result<RArray, Error> {
     let array = ruby().ary_new();
     for failure in failures {
         let hash = ruby().hash_new();
