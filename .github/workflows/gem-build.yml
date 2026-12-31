@@ -148,10 +148,12 @@ jobs:
         run: |
           set -euo pipefail
           listing=$(tar -xOf "$GEM_FILE" data.tar.gz | tar -tzf -)
-          if ! printf '%s\n' "$listing" | grep -Eq '(^|/)lib/.*/4\.1/[^/]+\.(so|bundle|dll)$'; then
-            echo "::error::The gem has no Ruby 4.1 native binary; the dock build did not include it."
-            exit 1
-          fi
+          for ns in formats extraction; do
+            if ! printf '%s\n' "$listing" | grep -Eq "(^|/)lib/omnizip/${ns}/4\.1/[^/]+\.(so|bundle|dll)$"; then
+              echo "::error::The gem has no Ruby 4.1 ${ns} native binary; the dock build did not include it."
+              exit 1
+            fi
+          done
 
       - uses: actions/upload-artifact@v4
         with:
@@ -217,7 +219,7 @@ jobs:
           if-no-files-found: error
 
   smoke:
-    name: Smoke ${{ matrix.gem }}
+    name: Smoke ${{ matrix.gem }} (ruby ${{ matrix.ruby || '3.4' }})
     needs: build
     runs-on: ${{ matrix.os }}
     # aarch64-mingw-ucrt is a REQUIRED leg since canon 0.3.64 dropped
@@ -234,14 +236,26 @@ jobs:
           - { gem: "x86_64-darwin", os: macos-15-intel }
           - { gem: "x64-mingw-ucrt", os: windows-latest }
           - { gem: "aarch64-mingw-ucrt", os: windows-11-arm }
+          # Ruby 4.1 ABI load + Ractor::Port smoke legs (setup-ruby
+          # indexes 4.1.0 final for Linux and macOS; Windows 4.1
+          # runners are not published yet, matching build.yml).
+          - { gem: "x86_64-linux", os: ubuntu-latest, ruby: "4.1" }
+          - { gem: "arm64-darwin", os: macos-15, ruby: "4.1" }
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.ref }}
 
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.ruby == '4.1'
+
+      - name: Install libclang (Ruby 4.1 source build)
+        if: runner.os == 'Linux' && matrix.ruby == '4.1'
+        run: sudo apt-get install -y libclang-dev
+
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: ${{ matrix.ruby || '3.4' }}
 
       - uses: actions/download-artifact@v4
         with:
@@ -256,6 +270,12 @@ jobs:
           # platform gem itself is the only local file.
           gem install --no-document "pkg/omnizip-*-${{ matrix.gem }}.gem"
           ruby .github/scripts/test_installed_gem.rb
+
+      - name: Verify Ruby ABI bundles and Ractor smoke
+        shell: bash
+        env:
+          OMNIZIP_EXPECT_PRECOMPILED_ABI: "1"
+        run: ruby .github/scripts/verify_platform_gem_abi.rb
 
   # The musl and 32-bit-arm platform gems were cross-built but the
   # suite never RAN on those libcs/arches (leptris-ruby's doctrine:

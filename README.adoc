@@ -31,6 +31,15 @@ speed path on MRI. Escape hatches:
 A Rust-side failure falls back to the Ruby core mid-operation, so
 acceleration is never worse than pure Ruby.
 
+The platform-gem ABI layout (`lib/omnizip/{formats,extraction}/<abi>/`)
+and the Ruby 4.0/4.1 `Ractor::Port` smoke are verified by
+`.github/scripts/verify_platform_gem_abi.rb` in the native-extension and
+shipped-gem audits. `Ractor::Port` needs Ruby 4.0+; JRuby and
+TruffleRuby have no Ractor API and use the thread/pure-Ruby fallback. See
+link:docs/ruby-4.1-platform-gem-abi.md[Ruby 4.1 platform-gem ABI and
+Ractor::Port verification] for the matrix, the rb-sys/Ruby 4.1 blocker
+notes and limits.
+
 External code must `require "omnizip"`. Files under `lib/omnizip/**` are
 internal — requiring them directly bypasses the autoload chain.
 

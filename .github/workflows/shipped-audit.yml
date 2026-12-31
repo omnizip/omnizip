@@ -56,3 +56,9 @@ jobs:
       - name: Run the installed-gem smoke test
         shell: bash
         run: ruby .github/scripts/test_installed_gem.rb
+
+      - name: Verify platform-gem ABI bundles and Ractor smoke
+        shell: bash
+        env:
+          OMNIZIP_EXPECT_PRECOMPILED_ABI: "1"
+        run: ruby .github/scripts/verify_platform_gem_abi.rb
