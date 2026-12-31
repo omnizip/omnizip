@@ -155,7 +155,7 @@ RSpec.describe "Ractor compatibility" do
   it "uses the Ractor-safe native extensions in a Ractor when they are present" do
     Omnizip.preload_for_ractor!
     nested = Omnizip::Extraction::Native.available?
-    microsoft = Omnizip::Formats::Native.available?
+    formats_available = Omnizip::Formats::Native.available?
 
     result = ractor_value(Ractor.new(nested) do |native|
       [
@@ -166,7 +166,7 @@ RSpec.describe "Ractor compatibility" do
     end)
 
     expect(result[0]).to eq(nested)
-    expect(result[1]).to eq(microsoft)
+    expect(result[1]).to eq(formats_available)
 
     next unless nested
 

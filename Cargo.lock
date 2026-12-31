@@ -196,6 +196,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "formats_native"
+version = "0.1.0"
+dependencies = [
+ "magnus",
+ "omnizip",
+ "rb-sys",
+]
+
+[[package]]
 name = "glob"
 version = "0.3.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -300,15 +309,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
-name = "microsoft_native"
-version = "0.1.0"
-dependencies = [
- "magnus",
- "omnizip",
- "rb-sys",
-]
-
-[[package]]
 name = "minimal-lexical"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -345,9 +345,9 @@ dependencies = [
 
 [[package]]
 name = "omnizip"
-version = "0.21.158"
+version = "0.21.159"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6d5bacd3dce14291113f3f1ed757c08b3aea37618f7d2a35f5c882782c6602ca"
+checksum = "620478a4b82307582366e0bd5de3ea7c08866cef1880aa2353e7e9bfe6d62378"
 dependencies = [
  "aes",
  "ctr",

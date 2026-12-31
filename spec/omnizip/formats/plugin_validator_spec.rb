@@ -11,7 +11,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
         version: "1.0.0",
         author: "Test Author",
         description: "A valid test plugin",
-        microsoft_version: "~> 0.1",
+        formats_version: "~> 0.1",
       }
     end
 
@@ -83,7 +83,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
             version: "1.0.0",
             author: "Author",
             description: "Description",
-            microsoft_version: ">= 99.0.0",
+            formats_version: ">= 99.0.0",
           }
         end
 
@@ -120,7 +120,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
         version: "1.0.0",
         author: "Test Author",
         description: "Test description",
-        microsoft_version: "~> 0.1",
+        formats_version: "~> 0.1",
       }
     end
 
@@ -314,7 +314,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
             version: "1.0.0",
             author: "Author",
             description: "Dangerous plugin",
-            microsoft_version: "~> 0.1",
+            formats_version: "~> 0.1",
           }
         end
 
@@ -340,7 +340,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
             version: "1.0.0",
             author: "Author",
             description: "Anonymous plugin",
-            microsoft_version: "~> 0.1",
+            formats_version: "~> 0.1",
           }
         end
 
@@ -355,7 +355,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
   describe "constants" do
     it "defines required metadata fields" do
       expect(Omnizip::Formats::PluginValidator::REQUIRED_METADATA).to eq(
-        %i[name version author description microsoft_version],
+        %i[name version author description formats_version],
       )
     end
 

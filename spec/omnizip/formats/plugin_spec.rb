@@ -11,7 +11,7 @@ RSpec.describe Omnizip::Formats::Plugin do
         version: "1.0.0",
         author: "Test Author",
         description: "A test plugin",
-        microsoft_version: "~> 0.1",
+        formats_version: "~> 0.1",
       }
     end
 
@@ -28,7 +28,7 @@ RSpec.describe Omnizip::Formats::Plugin do
         version: "2.0.0",
         author: "Extended Author",
         description: "An extended test plugin",
-        microsoft_version: ">= 0.1.0",
+        formats_version: ">= 0.1.0",
         homepage: "https://example.com",
         license: "MIT",
         dependencies: ["other-plugin >= 1.0"],
@@ -65,7 +65,7 @@ RSpec.describe Omnizip::Formats::Plugin do
       expect(meta[:version]).to eq("1.0.0")
       expect(meta[:author]).to eq("Test Author")
       expect(meta[:description]).to eq("A test plugin")
-      expect(meta[:microsoft_version]).to eq("~> 0.1")
+      expect(meta[:formats_version]).to eq("~> 0.1")
     end
 
     it "supports extended metadata" do
@@ -111,7 +111,7 @@ RSpec.describe Omnizip::Formats::Plugin do
               version: "1.0.0",
               author: "Author",
               description: "Description",
-              microsoft_version: "~> 0.1",
+              formats_version: "~> 0.1",
             }
           end
 

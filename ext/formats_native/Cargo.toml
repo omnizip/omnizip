@@ -1,10 +1,10 @@
 [package]
-name = "microsoft_native"
+name = "formats_native"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.75"
 license = "MIT OR Apache-2.0"
-description = "Rust extension for omnizip: Microsoft container formats as Omnizip::Formats::Native"
+description = "Rust extension for omnizip: archive formats as Omnizip::Formats::Native"
 
 [lib]
 crate-type = ["cdylib"]
@@ -14,4 +14,4 @@ magnus = { version = "0.9", features = ["bytes"] }
 # rb-sys has no precompiled stable-API bindings for Ruby 4.1 yet; the
 # compiled fallback builds them from the installed Ruby headers.
 rb-sys = { version = "0.9", features = ["stable-api-compiled-fallback"] }
-omnizip = "0.21.158"
+omnizip = "0.21.159"

@@ -91,7 +91,7 @@ RSpec.configure do |config|
   # Include helpers in all specs
   config.include SpecHelpers
 
-  # Microsoft-format specs live under spec/omnizip/formats; ensure command handlers
+  # Format specs live under spec/omnizip/formats; ensure command handlers
   # are always registered before each test (command_registry_spec
   # clears the registry in after hooks).
   config.before do
