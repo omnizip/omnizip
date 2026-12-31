@@ -4,7 +4,7 @@
 # engines that cannot build it (JRuby, TruffleRuby), when the pure-Ruby
 # backend is requested explicitly, or when no Rust toolchain is
 # present, emit a no-op Makefile so the source gem installs cleanly —
-# the Ruby nested gem falls back to its pure-Ruby extractors at
+# the Ruby extraction layer falls back to its pure-Ruby extractors at
 # runtime. The toolchain check matters for platforms the cross-gem
 # matrix does not precompile (arm-linux, musl): without it, `gem
 # install` fails on machines that never asked for a compiler.
@@ -14,31 +14,31 @@ def write_noop_makefile!(reason)
     install:
     clean:
   MAKEFILE
-  warn "nested_native: skipping the Rust extension (#{reason}) " \
+  warn "extraction_native: skipping the Rust extension (#{reason}) " \
        "(pure-Ruby backend will be used)"
   exit 0
 end
 
-write_noop_makefile!("OMNIZIP_NESTED_PURE_RUBY=1") if ENV["OMNIZIP_NESTED_PURE_RUBY"] == "1"
-write_noop_makefile!("OMNIZIP_NESTED_NATIVE=0") if ENV["OMNIZIP_NESTED_NATIVE"] == "0"
+write_noop_makefile!("OMNIZIP_EXTRACTION_PURE_RUBY=1") if ENV["OMNIZIP_EXTRACTION_PURE_RUBY"] == "1"
+write_noop_makefile!("OMNIZIP_EXTRACTION_NATIVE=0") if ENV["OMNIZIP_EXTRACTION_NATIVE"] == "0"
 write_noop_makefile!(RUBY_ENGINE) if RUBY_ENGINE != "ruby"
 
 require "mkmf"
 
 # A missing toolchain is an install-time fallback, not an error:
-# OMNIZIP_NESTED_NATIVE=1 forces a build attempt where the extension is
+# OMNIZIP_EXTRACTION_NATIVE=1 forces a build attempt where the extension is
 # required.
-unless ENV["OMNIZIP_NESTED_NATIVE"] == "1" || find_executable("cargo")
+unless ENV["OMNIZIP_EXTRACTION_NATIVE"] == "1" || find_executable("cargo")
   write_noop_makefile!("no cargo on PATH")
 end
 
 require "rb_sys/mkmf"
 
-create_rust_makefile("omnizip/extraction/nested_native") do |r|
+create_rust_makefile("omnizip/extraction/extraction_native") do |r|
   # RubyInstaller uses MinGW, but Cargo can default to MSVC even when
   # present on PATH. Only try a GNU target or an explicitly forced build.
   if RbConfig::CONFIG["host_os"].include?("mingw") &&
-      ENV["OMNIZIP_NESTED_NATIVE"] != "1" &&
+      ENV["OMNIZIP_EXTRACTION_NATIVE"] != "1" &&
       !r.target.to_s.end_with?("-windows-gnu", "-windows-gnullvm")
     write_noop_makefile!("MinGW Ruby needs a GNU Rust target")
   end

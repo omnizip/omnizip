@@ -5,7 +5,7 @@ PPMd7/8, Deflate/Deflate64 codecs; ZIP, 7z, RAR4/RAR5, TAR, CPIO, ISO, XAR,
 RPM, OLE, PAR2 formats; deterministic creation, AES encryption, PAR2
 recovery records, format conversion and repair. Archive formats including
 CAB, CHM, HLP, LIT, KWAJ, SZDD, OAB and InstallShield are exposed through
-`Omnizip::Formats`, and recursive nested archive extraction is the separate
+`Omnizip::Formats`, and recursive archive extraction is the separate
 `Omnizip::Extraction` feature. Where a prebuilt binary
 exists the codecs and archives run on the
 link:https://github.com/omnizip/omnizip-rs[omnizip-rs] Rust engine — with
@@ -86,12 +86,12 @@ data  = Omnizip::Backends.archive_read_entry("archive.rar", "doc.txt",
                                              password: "secret")
 ....
 
-=== Archive formats and nested extraction
+=== Archive formats and extraction
 
 `Omnizip::Formats` reads and writes archive formats including CAB, CHM,
 HLP, LIT, KWAJ, SZDD, OAB and InstallShield beside ZIP, 7z, RAR, TAR and
-the other formats. `Omnizip::Extraction` is the separate recursive nested
-archive extraction feature:
+the other formats. `Omnizip::Extraction` is the separate recursive archive extraction
+feature:
 
 ....
 cabinet = Omnizip::Formats::CAB::Decompressor.new.open("update.cab")
@@ -102,11 +102,11 @@ Omnizip::Extraction::Archive.new("installer.msi").extract(
 )
 ....
 
-The format layer and the nested extraction feature run on the gem's own
-magnus native extensions (`ext/formats_native`, `ext/nested_native`), built
-from the omnizip crate's top-level format modules and its `nested` module;
+The format layer and the extraction feature run on the gem's own
+magnus native extensions (`ext/formats_native`, `ext/extraction_native`), built
+from the omnizip crate's top-level format modules and its `extraction` module;
 the pure-Ruby implementations are the fallback
-(`OMNIZIP_FORMATS_PURE_RUBY=1`, `OMNIZIP_NESTED_PURE_RUBY=1`).
+(`OMNIZIP_FORMATS_PURE_RUBY=1`, `OMNIZIP_EXTRACTION_PURE_RUBY=1`).
 
 === Codecs directly
 

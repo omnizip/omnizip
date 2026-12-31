@@ -23,8 +23,8 @@ FLAGS = [
 
 options = {
   formulas_dir: "/tmp/fontist-formulas/Formulas",
-  cache_dir: "/tmp/nested-sweep-cache",
-  output_dir: "/tmp/nested-sweep",
+  cache_dir: "/tmp/extraction-sweep-cache",
+  output_dir: "/tmp/extraction-sweep",
   jobs: 4,
   timeout: 900,
   resume: true,

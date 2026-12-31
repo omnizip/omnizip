@@ -227,7 +227,7 @@ module FormulaSweep
       { "formulas_dir" => @formulas_dir, "cache_dir" => @cache_dir,
         "jobs" => @jobs, "timeout" => @timeout, "pending" => pending_count,
         "generated_at" => Time.now.utc.iso8601,
-        "nested" => Omnizip::Extraction::VERSION,
+        "extraction" => Omnizip::Extraction::VERSION,
         "omnizip" => Gem.loaded_specs["omnizip"]&.version.to_s,
         "formats" => Omnizip::Formats::VERSION,
         "formula_errors" => @index.errors,

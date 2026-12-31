@@ -14,7 +14,7 @@ Gem::Specification.new do |spec|
     of data compression algorithms and archive formats, in pure Ruby.
     Supports LZMA, ZIP, 7z, RAR, XZ, CPIO, ISO 9660, PAR and other archive
     formats, including CAB, CHM, HLP, LIT, KWAJ, SZDD, OAB and InstallShield,
-    with recursive nested-archive extraction as a separate feature.
+    with recursive archive extraction as a separate feature.
   DESC
   spec.homepage = "https://github.com/omnizip/omnizip"
   spec.license = "LGPL-2.1-or-later"
@@ -31,7 +31,7 @@ Gem::Specification.new do |spec|
   # requested, so the source gem installs on any platform/engine.
   spec.extensions = [
     "ext/formats_native/extconf.rb",
-    "ext/nested_native/extconf.rb",
+    "ext/extraction_native/extconf.rb",
   ]
 
   # Specify which files should be added to the gem

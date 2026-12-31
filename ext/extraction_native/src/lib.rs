@@ -1,11 +1,11 @@
-//! Magnus binding: the nested extraction engine as a native Ruby
+//! Magnus binding: the extraction engine as a native Ruby
 //! extension. Loading the extension defines `Omnizip::Extraction::Native`:
 //! detect an archive's format, extract one level (`extract`), or
-//! recursively expand nested archives (`extract_recursive`), each
+//! recursively expand archives inside archives (`extract_recursive`), each
 //! returning an array of `[path, binary content]` pairs.
 
 use magnus::{function, prelude::*, Error, RArray, RString, Ruby};
-use omnizip::nested::walker::ExtractedFile;
+use omnizip::extraction::walker::ExtractedFile;
 
 // `ruby/internal/intern/load.h`: marks the extension being initialized
 // Ractor-safe, so its methods are callable from non-main Ractors. The
@@ -36,7 +36,7 @@ fn pairs(ruby: &Ruby, out: Vec<ExtractedFile>) -> Result<RArray, Error> {
 /// The archive format of `data` (e.g. `"zip"`), or `nil`.
 fn detect(data: RString) -> Option<&'static str> {
     let data = data.to_bytes();
-    omnizip::nested::detect_bytes(&data)
+    omnizip::extraction::detect_bytes(&data)
 }
 
 /// Extract `data` (whose file name is `source_name`) once, returning
@@ -45,7 +45,7 @@ fn extract(data: RString, source_name: String) -> Result<RArray, Error> {
     let data = data.to_bytes();
     let ruby = Ruby::get().expect("Ruby VM available in extension calls");
     let mut out = Vec::new();
-    omnizip::nested::walker::extract_once(&data, &source_name, 0, &mut out).map_err(error)?;
+    omnizip::extraction::walker::extract_once(&data, &source_name, 0, &mut out).map_err(error)?;
     pairs(&ruby, out)
 }
 
@@ -54,7 +54,7 @@ fn extract(data: RString, source_name: String) -> Result<RArray, Error> {
 fn extract_recursive(data: RString, source_name: String) -> Result<RArray, Error> {
     let data = data.to_bytes();
     let ruby = Ruby::get().expect("Ruby VM available in extension calls");
-    let out = omnizip::nested::walker::extract_recursive(&data, &source_name).map_err(error)?;
+    let out = omnizip::extraction::walker::extract_recursive(&data, &source_name).map_err(error)?;
     pairs(&ruby, out)
 }
 
@@ -70,7 +70,7 @@ fn extract_selected(
     let data = data.to_bytes();
     let ruby = Ruby::get().expect("Ruby VM available in extension calls");
     let out =
-        omnizip::nested::extract_selected(&data, &source_name, names.as_deref(), filter.as_deref())
+        omnizip::extraction::extract_selected(&data, &source_name, names.as_deref(), filter.as_deref())
             .map_err(error)?;
     pairs(&ruby, out)
 }

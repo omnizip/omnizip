@@ -4,7 +4,7 @@ require "open3"
 require "tmpdir"
 
 RSpec.describe "Rust extension installation" do
-  %w[formats nested].each do |name|
+  %w[formats extraction].each do |name|
     describe "#{name}_native" do
       let(:extconf) do
         File.expand_path("../../ext/#{name}_native/extconf.rb", __dir__)

@@ -47,12 +47,12 @@ entry = Omnizip::Backends.archive_read_entry(zip_path, "smoke.txt")
 abort "FAIL: archive tier read_entry" unless entry == data
 File.delete(zip_path)
 
-# Bundled archive format and nested extraction namespaces.
+# Bundled archive format and extraction namespaces.
 abort "FAIL: Omnizip::Formats::CAB missing" unless defined?(Omnizip::Formats::CAB)
 abort "FAIL: Omnizip::Extraction::Archive missing" unless defined?(Omnizip::Extraction::Archive)
 abort "FAIL: legacy ::Cabriolet constant still defined" if defined?(::Cabriolet)
 abort "FAIL: legacy ::Excavate constant still defined" if defined?(::Excavate)
-puts "formats #{Omnizip::Formats::VERSION}, nested #{Omnizip::Extraction::VERSION}"
+puts "formats #{Omnizip::Formats::VERSION}, extraction #{Omnizip::Extraction::VERSION}"
 
 if RUBY_ENGINE == "ruby"
   # The native engines are asserted strictly exactly when this gem is
@@ -72,7 +72,7 @@ if RUBY_ENGINE == "ruby"
   if (precompiled_abi || compiled_at_install) && !pre_release
     abort "FAIL: Omnizip::Formats::Native unavailable — extension not precompiled" unless Omnizip::Formats::Native.available?
     abort "FAIL: Omnizip::Extraction::Native unavailable — extension not precompiled" unless Omnizip::Extraction::Native.available?
-    puts "native engines available: formats, nested"
+    puts "native engines available: formats, extraction"
   else
     reason = if pre_release
                "pre-release Ruby #{RUBY_VERSION}"
@@ -114,7 +114,7 @@ Dir.mktmpdir do |dir|
   entries.each do |rel|
     path = File.join(dir, rel)
     FileUtils.mkdir_p(File.dirname(path))
-    File.binwrite(path, "nested smoke: #{rel}\n" * 4)
+    File.binwrite(path, "extraction smoke: #{rel}\n" * 4)
   end
   zip_path = File.join(dir, "smoke.zip")
   require "omnizip"
@@ -128,11 +128,11 @@ Dir.mktmpdir do |dir|
     entries.each do |rel|
       expected = File.binread(File.join(dir, rel))
       actual = File.binread(File.join(out, rel))
-      abort "FAIL: nested content mismatch for #{rel}" unless actual == expected
+      abort "FAIL: extraction content mismatch for #{rel}" unless actual == expected
     end
   end
 end
-puts "formats + nested round trips OK"
+puts "formats + extraction round trips OK"
 
 pure = system(
   { "OMNIZIP_NO_RUST" => "1" },
