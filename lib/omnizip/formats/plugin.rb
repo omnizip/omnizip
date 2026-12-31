@@ -19,7 +19,7 @@ module Omnizip
     #         version: "1.0.0",
     #         author: "Your Name",
     #         description: "Adds custom compression algorithm",
-    #         microsoft_version: "~> 0.1"
+    #         formats_version: "~> 0.1"
     #       }
     #     end
     #
@@ -47,7 +47,7 @@ module Omnizip
       # @option return [String] :version Plugin version (required)
       # @option return [String] :author Plugin author (required)
       # @option return [String] :description Plugin description (required)
-      # @option return [String] :microsoft_version Compatible Omnizip::Formats
+      # @option return [String] :formats_version Compatible Omnizip::Formats
       #   version (required)
       # @option return [String] :homepage Plugin homepage URL (optional)
       # @option return [String] :license Plugin license (optional)
@@ -65,7 +65,7 @@ module Omnizip
       #       version: "1.0.0",
       #       author: "Your Name",
       #       description: "Plugin description",
-      #       microsoft_version: "~> 0.1"
+      #       formats_version: "~> 0.1"
       #     }
       #   end
       #
@@ -76,7 +76,7 @@ module Omnizip
       #       version: "2.0.0",
       #       author: "Developer",
       #       description: "Advanced features",
-      #       microsoft_version: ">= 0.1.0",
+      #       formats_version: ">= 0.1.0",
       #       homepage: "https://example.com",
       #       license: "MIT",
       #       dependencies: ["other-plugin >= 1.0"],

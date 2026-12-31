@@ -47,12 +47,12 @@ entry = Omnizip::Backends.archive_read_entry(zip_path, "smoke.txt")
 abort "FAIL: archive tier read_entry" unless entry == data
 File.delete(zip_path)
 
-# Bundled Microsoft / Nested namespaces.
+# Bundled archive format and nested extraction namespaces.
 abort "FAIL: Omnizip::Formats::CAB missing" unless defined?(Omnizip::Formats::CAB)
 abort "FAIL: Omnizip::Extraction::Archive missing" unless defined?(Omnizip::Extraction::Archive)
 abort "FAIL: legacy ::Cabriolet constant still defined" if defined?(::Cabriolet)
 abort "FAIL: legacy ::Excavate constant still defined" if defined?(::Excavate)
-puts "microsoft #{Omnizip::Formats::VERSION}, nested #{Omnizip::Extraction::VERSION}"
+puts "formats #{Omnizip::Formats::VERSION}, nested #{Omnizip::Extraction::VERSION}"
 
 if RUBY_ENGINE == "ruby"
   # The native engines are asserted strictly exactly when this gem is
@@ -72,7 +72,7 @@ if RUBY_ENGINE == "ruby"
   if (precompiled_abi || compiled_at_install) && !pre_release
     abort "FAIL: Omnizip::Formats::Native unavailable — extension not precompiled" unless Omnizip::Formats::Native.available?
     abort "FAIL: Omnizip::Extraction::Native unavailable — extension not precompiled" unless Omnizip::Extraction::Native.available?
-    puts "native engines available: microsoft, nested"
+    puts "native engines available: formats, nested"
   else
     reason = if pre_release
                "pre-release Ruby #{RUBY_VERSION}"
@@ -83,13 +83,13 @@ if RUBY_ENGINE == "ruby"
   end
 end
 
-# Microsoft CAB write -> read round trip.
+# CAB write -> read round trip.
 Dir.mktmpdir do |dir|
   entries = %w[a.txt sub/b.txt]
   entries.each do |rel|
     path = File.join(dir, rel)
     FileUtils.mkdir_p(File.dirname(path))
-    File.binwrite(path, "microsoft smoke: #{rel}\n" * 4)
+    File.binwrite(path, "format smoke: #{rel}\n" * 4)
   end
   cab_path = File.join(dir, "smoke.cab")
   compressor = Omnizip::Formats::CAB::Compressor.new
@@ -104,7 +104,7 @@ Dir.mktmpdir do |dir|
   entries.each do |rel|
     expected = File.binread(File.join(dir, rel))
     actual = File.binread(File.join(out_dir, rel))
-    abort "FAIL: microsoft content mismatch for #{rel}" unless actual == expected
+    abort "FAIL: format content mismatch for #{rel}" unless actual == expected
   end
 end
 
@@ -132,7 +132,7 @@ Dir.mktmpdir do |dir|
     end
   end
 end
-puts "microsoft + nested round trips OK"
+puts "formats + nested round trips OK"
 
 pure = system(
   { "OMNIZIP_NO_RUST" => "1" },

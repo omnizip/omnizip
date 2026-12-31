@@ -1,26 +1,28 @@
-//! Magnus binding: microsoft readers as a native Ruby extension.
-//! `require "omnizip/formats/microsoft_native"` defines `Omnizip::Formats::Native` with the CAB
+//! Magnus binding: archive format readers as a native Ruby extension.
+//! `require "omnizip/formats/formats_native"` defines `Omnizip::Formats::Native` with the CAB
 //! `Cabinet` class plus `Chm`, `Lit`, `Hlp` and `InstallShield` classes
 //! and KWAJ / SZDD / OAB module functions.
 
 use magnus::{function, method, prelude::*, wrap, Error, RArray, RHash, RString, Ruby};
-use omnizip::microsoft::cab::structures::CompressionMethod;
-use omnizip::microsoft::cab::writer::{CabWriter, WriterCompression};
-use omnizip::microsoft::chm::writer::{ChmSection, ChmWriter};
-use omnizip::microsoft::chm::Chm;
-use omnizip::microsoft::hlp::writer::{QuickHelpWriter, SystemFileOptions, WinHelpWriter};
-use omnizip::microsoft::hlp::{Hlp, WinHelpVersion};
-use omnizip::microsoft::installshield::{
+use omnizip::cab::structures::CompressionMethod;
+use omnizip::cab::writer::{CabWriter, WriterCompression};
+use omnizip::chm::writer::{ChmSection, ChmWriter};
+use omnizip::chm::Chm;
+use omnizip::hlp::writer::{QuickHelpWriter, SystemFileOptions, WinHelpWriter};
+use omnizip::hlp::{Hlp, WinHelpVersion};
+use omnizip::installshield::{
     self, Compression as InstallShieldCompression, InstallShieldCabinet,
 };
-use omnizip::microsoft::kwaj::{KwajCompression, KwajOptions};
-use omnizip::microsoft::lit::writer::LitWriter;
-use omnizip::microsoft::lit::Lit;
-use omnizip::microsoft::modifier::Modifier;
-use omnizip::microsoft::szdd::SzddFormat;
-use omnizip::microsoft::validator::{ValidationLevel, Validator};
-use omnizip::microsoft::{kwaj, oab, repairer, szdd};
-use omnizip::microsoft::{Cabinet, Format};
+use omnizip::kwaj::{KwajCompression, KwajOptions};
+use omnizip::lit::writer::LitWriter;
+use omnizip::lit::Lit;
+use omnizip::cab::modifier::Modifier;
+use omnizip::szdd::SzddFormat;
+use omnizip::format_support::validator::{ValidationLevel, Validator};
+use omnizip::{kwaj, oab, szdd};
+use omnizip::cab::repairer;
+use omnizip::cab::Cabinet;
+use omnizip::format_support::detect::{detect_format, FormatKind};
 use std::cell::RefCell;
 use std::path::Path;
 
@@ -39,16 +41,17 @@ unsafe extern "C" {
 #[wrap(class = "Omnizip::Formats::Native::Cabinet", free_immediately)]
 struct RCabinet(Cabinet);
 
-fn format_name(format: Format) -> &'static str {
+fn format_name(format: FormatKind) -> &'static str {
     match format {
-        Format::Cab => "cab",
-        Format::Chm => "chm",
-        Format::Hlp => "hlp",
-        Format::Kwaj => "kwaj",
-        Format::Szdd => "szdd",
-        Format::Lit => "lit",
-        Format::Oab => "oab",
-        Format::InstallShield => "install_shield",
+        FormatKind::Cab => "cab",
+        FormatKind::Chm => "chm",
+        FormatKind::Hlp => "hlp",
+        FormatKind::Kwaj => "kwaj",
+        FormatKind::Szdd => "szdd",
+        FormatKind::Lit => "lit",
+        FormatKind::Oab => "oab",
+        FormatKind::InstallShield => "install_shield",
+        _ => "unknown",
     }
 }
 
@@ -69,7 +72,17 @@ fn error(err: impl std::fmt::Display) -> Error {
 
 fn detect(data: RString) -> Option<&'static str> {
     let data = data.to_bytes();
-    omnizip::microsoft::detect_bytes(&data).map(format_name)
+    match detect_format(&data) {
+        FormatKind::Cab
+        | FormatKind::Chm
+        | FormatKind::Hlp
+        | FormatKind::Kwaj
+        | FormatKind::Szdd
+        | FormatKind::Lit
+        | FormatKind::Oab
+        | FormatKind::InstallShield => Some(format_name(detect_format(&data))),
+        _ => None,
+    }
 }
 
 fn parse(data: RString) -> Result<RCabinet, Error> {
@@ -210,16 +223,17 @@ impl RCabinet {
 // Validator, Repairer and Modifier classes.
 // ---------------------------------------------------------------------------
 
-fn format_symbol(format: Format) -> &'static str {
+fn format_symbol(format: FormatKind) -> &'static str {
     match format {
-        Format::Cab => "cab",
-        Format::Chm => "chm",
-        Format::Hlp => "hlp",
-        Format::Kwaj => "kwaj",
-        Format::Szdd => "szdd",
-        Format::Lit => "lit",
-        Format::Oab => "oab",
-        Format::InstallShield => "installshield",
+        FormatKind::Cab => "cab",
+        FormatKind::Chm => "chm",
+        FormatKind::Hlp => "hlp",
+        FormatKind::Kwaj => "kwaj",
+        FormatKind::Szdd => "szdd",
+        FormatKind::Lit => "lit",
+        FormatKind::Oab => "oab",
+        FormatKind::InstallShield => "installshield",
+        _ => "unknown",
     }
 }
 
@@ -357,7 +371,7 @@ impl RModifier {
 }
 
 // ---------------------------------------------------------------------------
-// Writers — the Rust twins of the Ruby Microsoft-format compressors.
+// Writers — the Rust twins of the Ruby format compressors.
 // ---------------------------------------------------------------------------
 
 /// CAB writer (single folder, single cabinet).
@@ -915,7 +929,7 @@ fn index_from(value: i64) -> Result<usize, Error> {
 }
 
 fn failure_array(
-    failures: Vec<omnizip::microsoft::installshield::FileFailure>,
+    failures: Vec<omnizip::installshield::FileFailure>,
 ) -> Result<RArray, Error> {
     let array = ruby().ary_new();
     for failure in failures {
@@ -941,7 +955,7 @@ fn chm_parse(data: RString) -> Result<RChm, Error> {
         .map_err(error)
 }
 
-fn chm_file_array(entries: &[omnizip::microsoft::chm::ChmFile]) -> Result<RArray, Error> {
+fn chm_file_array(entries: &[omnizip::chm::ChmFile]) -> Result<RArray, Error> {
     let array = ruby().ary_new();
     for file in entries {
         let hash = ruby().hash_new();

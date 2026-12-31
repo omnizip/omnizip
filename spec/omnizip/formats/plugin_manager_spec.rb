@@ -11,7 +11,7 @@ RSpec.describe Omnizip::Formats::PluginManager do
         version: "1.0.0",
         author: "Test Author",
         description: "First test plugin",
-        microsoft_version: "~> 0.1",
+        formats_version: "~> 0.1",
       }
     end
 
@@ -27,7 +27,7 @@ RSpec.describe Omnizip::Formats::PluginManager do
         version: "2.0.0",
         author: "Test Author",
         description: "Second test plugin",
-        microsoft_version: ">= 0.1.0",
+        formats_version: ">= 0.1.0",
         dependencies: ["test-plugin-1 >= 1.0"],
       }
     end
@@ -44,7 +44,7 @@ RSpec.describe Omnizip::Formats::PluginManager do
         version: "1.0.0",
         author: "Test Author",
         description: "A plugin that fails",
-        microsoft_version: "~> 0.1",
+        formats_version: "~> 0.1",
       }
     end
 

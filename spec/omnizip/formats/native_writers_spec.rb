@@ -10,10 +10,10 @@ RSpec.describe "Omnizip::Formats native writers" do
 
   # Run a block with the pure-Ruby tier forced, returning its value.
   def pure_ruby
-    ENV["OMNIZIP_MICROSOFT_PURE_RUBY"] = "1"
+    ENV["OMNIZIP_FORMATS_PURE_RUBY"] = "1"
     yield
   ensure
-    ENV.delete("OMNIZIP_MICROSOFT_PURE_RUBY")
+    ENV.delete("OMNIZIP_FORMATS_PURE_RUBY")
   end
 
   it "writes a byte-identical MSZIP cabinet to the pure-Ruby compressor" do

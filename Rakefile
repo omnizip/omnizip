@@ -21,7 +21,7 @@ rescue LoadError
   nil
 end
 
-# The native Rust extensions (microsoft_native, nested_native):
+# The native Rust extensions (formats_native, nested_native):
 # rake-compiler drives the compile, and the cross-gem dock derives the
 # native:<platform> tasks from RUBY_TARGET. The docs bundle
 # (gemfiles/docs.gemfile) does not include rb_sys and only runs
@@ -35,7 +35,7 @@ end
 if defined?(RbSys::ExtensionTask)
   gemspec = Gem::Specification.load("omnizip.gemspec")
 
-  RbSys::ExtensionTask.new("microsoft_native", gemspec) do |ext|
+  RbSys::ExtensionTask.new("formats_native", gemspec) do |ext|
     ext.lib_dir = "lib/omnizip/formats"
   end
 

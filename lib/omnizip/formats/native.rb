@@ -3,10 +3,10 @@
 module Omnizip
   module Formats
     # The Rust engine tier: the gem's own native extension
-    # (ext/microsoft_native, built by rb-sys at install — or precompiled
+    # (ext/formats_native, built by rb-sys at install — or precompiled
     # in the platform gems). When present, the CAB read path routes
     # through Omnizip::Formats::Native::Cabinet at native speed; when absent
-    # (non-CRuby engines, OMNIZIP_MICROSOFT_PURE_RUBY=1, or a skipped build),
+    # (non-CRuby engines, OMNIZIP_FORMATS_PURE_RUBY=1, or a skipped build),
     # everything falls back to the pure-Ruby reader transparently.
     #
     # The extension marks itself Ractor-safe at init, so worker Ractors use
@@ -20,10 +20,10 @@ module Omnizip
       class << self
         # Whether the Rust engine is loaded and usable. Probed once per
         # Ractor.
-        # OMNIZIP_MICROSOFT_PURE_RUBY=1 forces the pure-Ruby reader at runtime,
+        # OMNIZIP_FORMATS_PURE_RUBY=1 forces the pure-Ruby reader at runtime,
         # exactly as the build-time gate skips the extension.
         def available?
-          return false if ENV["OMNIZIP_MICROSOFT_PURE_RUBY"] == "1"
+          return false if ENV["OMNIZIP_FORMATS_PURE_RUBY"] == "1"
 
           Omnizip.context.memo(self, :available) do
             # Loaded already — by preload_for_ractor! or an earlier probe
@@ -46,14 +46,14 @@ module Omnizip
         end
 
         # Cross-built platform gems stage one binary per Ruby ABI
-        # (lib/omnizip/formats/<major.minor>/microsoft_native.so);
+        # (lib/omnizip/formats/<major.minor>/formats_native.so);
         # source installs compile a single binary directly under
         # lib/omnizip/formats/.
         def require_native
           abi = RUBY_VERSION.split(".")[0, 2].join(".")
-          require "omnizip/formats/#{abi}/microsoft_native"
+          require "omnizip/formats/#{abi}/formats_native"
         rescue LoadError
-          require "omnizip/formats/microsoft_native"
+          require "omnizip/formats/formats_native"
         end
       end
     end

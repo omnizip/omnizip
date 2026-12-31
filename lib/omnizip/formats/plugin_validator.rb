@@ -18,7 +18,7 @@ module Omnizip
     class PluginValidator
       # Required metadata fields
       REQUIRED_METADATA = %i[name version author description
-                             microsoft_version].freeze
+                             formats_version].freeze
 
       # Dangerous method names to check for
       DANGEROUS_METHODS = %w[
@@ -68,9 +68,9 @@ module Omnizip
             errors.concat(meta_errors)
 
             # Check version compatibility
-            if metadata[:microsoft_version]
+            if metadata[:formats_version]
               version_errors = validate_version_compatibility(
-                metadata[:microsoft_version],
+                metadata[:formats_version],
                 Omnizip::Formats::VERSION,
               )
               errors.concat(version_errors)
@@ -212,7 +212,7 @@ module Omnizip
         # current version.
         #
         # @param plugin_version [String] Required Omnizip::Formats version
-        # @param microsoft_version [String] Current Omnizip::Formats version
+        # @param formats_version [String] Current Omnizip::Formats version
         #
         # @return [Array<String>] List of version errors (empty if
         #   compatible)
@@ -224,30 +224,30 @@ module Omnizip
         # @example Incompatible version
         #   PluginValidator.validate_version_compatibility(">= 2.0", "0.1.0")
         #   #=> ["Plugin requires Omnizip::Formats version >= 2.0, ..."]
-        def validate_version_compatibility(plugin_version, microsoft_version)
+        def validate_version_compatibility(plugin_version, formats_version)
           errors = []
 
           # Parse version requirement
           if plugin_version.start_with?("~>")
             # Pessimistic version constraint
             required = plugin_version.sub("~>", "").strip
-            unless version_compatible?(microsoft_version, required, :pessimistic)
+            unless version_compatible?(formats_version, required, :pessimistic)
               errors << "Plugin requires Omnizip::Formats version ~> #{required}, " \
-                        "but #{microsoft_version} is installed"
+                        "but #{formats_version} is installed"
             end
           elsif plugin_version.start_with?(">=")
             # Minimum version
             required = plugin_version.sub(">=", "").strip
-            unless version_compatible?(microsoft_version, required, :gte)
+            unless version_compatible?(formats_version, required, :gte)
               errors << "Plugin requires Omnizip::Formats version >= #{required}, " \
-                        "but #{microsoft_version} is installed"
+                        "but #{formats_version} is installed"
             end
           elsif plugin_version.start_with?("=")
             # Exact version
             required = plugin_version.sub("=", "").strip
-            unless microsoft_version == required
+            unless formats_version == required
               errors << "Plugin requires exact Omnizip::Formats version #{required}, " \
-                        "but #{microsoft_version} is installed"
+                        "but #{formats_version} is installed"
             end
           end
 

@@ -364,11 +364,11 @@ module Omnizip
         Omnizip::Context.share!(:plugin_files, files)
       end
 
-      # Load configuration from ~/.microsoft/plugins.yml
+      # Load configuration from ~/.omnizip/plugins.yml
       #
       # @return [Hash] Configuration hash
       def load_config
-        config_path = File.expand_path("~/.microsoft/plugins.yml")
+        config_path = File.expand_path("~/.omnizip/plugins.yml")
         return {} unless File.exist?(config_path)
 
         YAML.load_file(config_path) || {}

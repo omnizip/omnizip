@@ -4,7 +4,7 @@ require "spec_helper"
 require "tmpdir"
 
 RSpec.describe Omnizip::Formats::Native do
-  # Fixtures shared with the microsoft-testsuite corpus. Full listing
+  # Fixtures shared with the cab-testsuite corpus. Full listing
   # + extraction parity runs on the fixtures the corpus covers with
   # extract cases; the encoding/dirwalk fixtures are list-only there
   # (non-UTF-8 names are lossy through the engine's String API, and
@@ -18,11 +18,11 @@ RSpec.describe Omnizip::Formats::Native do
 
   # The pure-Ruby path, bypassing the routing, for comparison.
   def ruby_cabinet(path)
-    ENV["OMNIZIP_MICROSOFT_PURE_RUBY"] = "1"
+    ENV["OMNIZIP_FORMATS_PURE_RUBY"] = "1"
     parser = Omnizip::Formats::CAB::Parser.new(Omnizip::Formats::System::IOSystem.new)
     parser.parse(path)
   ensure
-    ENV.delete("OMNIZIP_MICROSOFT_PURE_RUBY")
+    ENV.delete("OMNIZIP_FORMATS_PURE_RUBY")
   end
 
   def native_available?
