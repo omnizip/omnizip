@@ -183,6 +183,18 @@ jobs:
           echo "$out"
           if [ -n "${rc:-}" ]; then exit "$rc"; fi
           echo "$out" | grep -q "SMOKE OK (ffi layer)"
+      - name: Smoke pure-Ruby fallback (no native engine)
+        env:
+          OMNIZIP_NO_RUST: "1"
+        run: |
+          ruby -e '
+            require "omnizip"
+            data = "jruby pure ruby fallback " * 1000
+            compressed = Omnizip::Algorithms::Deflate.compress(data)
+            abort "FAIL: pure-Ruby round-trip diverged" unless Omnizip::Algorithms::Deflate.decompress(compressed) == data
+            abort "FAIL: Omnizip::Extraction::Archive missing" unless defined?(Omnizip::Extraction::Archive)
+            puts "PURE RUBY SMOKE OK"
+          '
 
   smoke-musl:
     # The musl dylibs are cross-built; here they get EXECUTED on real

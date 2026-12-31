@@ -102,6 +102,10 @@ Omnizip::Extraction::Archive.new("installer.msi").extract(
 )
 ....
 
+`Omnizip::Formats::Extraction` is an internal format-layer worker pool used
+by `Omnizip::Formats` helpers. It is not the public recursive extraction
+feature; use `Omnizip::Extraction::Archive` for recursive archive extraction.
+
 The format layer and the extraction feature run on the gem's own
 magnus native extensions (`ext/formats_native`, `ext/extraction_native`), built
 from the omnizip crate's top-level format modules and its `extraction` module;
