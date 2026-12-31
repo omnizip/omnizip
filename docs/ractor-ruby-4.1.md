@@ -23,9 +23,9 @@ benchmark, and the limits.
   tier, not by GC.
 - `Ractor::Port` and `Ractor#value` are available on Ruby 4.0 and 4.1;
   Ruby 3.3/3.4 workers use `take`/`value` and need
-  `Omnizip.preload_for_ractor!` on 3.3. See
-  [Ruby 4.1 platform-gem ABI and Ractor::Port smoke](ruby-4.1-platform-gem-abi.md)
-  for the ABI verification and JRuby/TruffleRuby fallback notes.
+  `Omnizip.preload_for_ractor!` on 3.3. The companion #278 change adds
+  `docs/ruby-4.1-platform-gem-abi.md` with the ABI verification and
+  JRuby/TruffleRuby fallback notes.
 
 ## Running the benchmark
 
@@ -94,7 +94,10 @@ machine-specific and depend on:
 Only rows where `consistent` is `true` should be published. Run the same
 command on Ruby 4.0 and Ruby 4.1 on the same machine for a comparison,
 and include the printed environment header (or JSON `environment`
-block) with the numbers.
+block) with the numbers. Run on an otherwise idle machine: under heavy
+CPU contention wall-clock samples can be dominated by scheduling stalls,
+so the script alternates serial/parallel order and takes medians, but it
+cannot correct for an overloaded host.
 
 ## Publishing results
 
