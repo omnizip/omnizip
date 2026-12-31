@@ -69,9 +69,13 @@ fn extract_selected(
 ) -> Result<RArray, Error> {
     let data = data.to_bytes();
     let ruby = Ruby::get().expect("Ruby VM available in extension calls");
-    let out =
-        omnizip::extraction::extract_selected(&data, &source_name, names.as_deref(), filter.as_deref())
-            .map_err(error)?;
+    let out = omnizip::extraction::extract_selected(
+        &data,
+        &source_name,
+        names.as_deref(),
+        filter.as_deref(),
+    )
+    .map_err(error)?;
     pairs(&ruby, out)
 }
 
