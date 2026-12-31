@@ -14,4 +14,4 @@ magnus = { version = "0.9", features = ["bytes"] }
 # rb-sys has no precompiled stable-API bindings for Ruby 4.1 yet; the
 # compiled fallback builds them from the installed Ruby headers.
 rb-sys = { version = "0.9", features = ["stable-api-compiled-fallback"] }
-omnizip = "0.21.159"
+omnizip = "0.21.160"
