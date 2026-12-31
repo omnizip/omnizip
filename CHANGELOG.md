@@ -60,17 +60,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Both in-gem native extensions (`microsoft_native`, `nested_native`)
-  now pin the unified `omnizip` crate at `0.21.157` (the current engine
+  now pin the unified `omnizip` crate at `0.21.158` (the current engine
   release, matching the vendored cdylib), so the Microsoft-format and
   nested-extraction features ride the same engine fixes as the codec
-  and archive tiers. Engine 0.21.157 brings Zstd to reference ratio
-  parity (pre-parse block splitting with the corrected strategy split
-  table; Calgary L3 −0.13%, L9 −0.16% vs zstd 1.6.0) and makes Zstd
-  decode ~2.7× faster and encode 1.2–1.3× faster with byte-identical
-  output, closes the libdeflate gap with per-block minimum match
-  recalculation (L6/L9 within +0.005% of libdeflate-gzip), tunes LZMA
-  level 9 to `xz -9e`'s nice length (+0.14%), and fixes a Brotli
-  q10/q11 continuation-chunk stale distance-code hint.
+  and archive tiers. Engine 0.21.158 fixes a Brotli q11 large-window
+  (WBITS 26) block-type switch code overflow: a 16 MiB chunk with close
+  to 256 block types wrapped an explicit code of 256 to 0 in the
+  encoder, invalidating the stream.
 - The ffi gem is the only binding layer for the Rust cdylib on every
   engine (MRI included): Fiddle is slower and its C extension is
   Ractor-unsafe, so the main Ractor no longer prefers it. Speed on MRI
