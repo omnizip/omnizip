@@ -71,6 +71,40 @@ ruby benchmark/run_benchmarks.rb --quick --compression-only
 ruby benchmark/run_benchmarks.rb --output=benchmark/results/full.json
 ```
 
+## Ractor Parallel Benchmark (Ruby 4.0 / 4.1)
+
+`benchmark/ractor_benchmark.rb` is a separate, self-contained benchmark
+for Ractor parallelism: the same codec and archive workloads run serially
+on the main Ractor and across worker Ractors, with byte-for-byte
+consistency checks. Use it on Ruby 4.0 and 4.1 to compare Ractor-local GC
+behaviour.
+
+```bash
+bundle exec ruby benchmark/ractor_benchmark.rb
+bundle exec ruby benchmark/ractor_benchmark.rb --quick
+~/.rubies/ruby-4.1.0/bin/ruby benchmark/ractor_benchmark.rb --quick
+```
+
+Options:
+
+* `--workers N` - worker Ractors (default: min(CPU count, 4))
+* `--payloads N` - payloads per operation (default: max(workers * 2, 4))
+* `--size BYTES` - bytes per payload (default: 65536)
+* `--iterations N` - timed repeats per mode, median reported (default: 2)
+* `--codecs LIST` - `zstd`, `deflate`, `lzma`, `lzma2`, `bzip2`, `ppmd7`, `gzip`
+* `--archives LIST` - `zip`, `tar`
+* `--json FILE` - write environment, options and per-iteration samples
+* `-q`, `--quick` - small smoke workload
+
+The script reports serial/parallel seconds and speedup per codec operation
+(`compress`, `decompress`) and archive operation (`create`, `extract`), and
+marks each row `consistent` only when the round-trip and serial-vs-parallel
+output checks pass. It exits non-zero when Ractor is unavailable (JRuby,
+TruffleRuby). Numbers are environment-specific; see
+`docs/ractor-ruby-4.1.md` for the methodology, the Ruby 4.1 Ractor-local GC
+notes, and why measured results are published from a separate website run
+rather than committed here.
+
 ## What Gets Benchmarked
 
 ### Compression Algorithms
