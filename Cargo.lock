@@ -325,7 +325,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "nested_native"
+name = "extraction_native"
 version = "0.1.0"
 dependencies = [
  "magnus",

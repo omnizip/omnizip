@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- The archive format layer and the separate nested-extraction feature are wired
+- The archive format layer and the separate extraction feature are wired
   to the Rust engine through the in-gem magnus extensions on every entry point:
   - `Omnizip::Formats::CAB::Parser`, `KWAJ::Parser` and `SZDD::Parser`
     parse through the engine (`Formats.open` and the streaming parser
@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each Ractor opens its own handle. `FfiLibrary` builds its function
   module without the `FFI::Library` DSL, whose module instance
   variables Ruby 3.4/4.0 forbid a non-main Ractor to set (#225).
-- Both native extensions (`formats_native`, `nested_native`) call
+- Both native extensions (`formats_native`, `extraction_native`) call
   `rb_ext_ractor_safe(true)` at init and are usable from worker
   Ractors; `preload_for_ractor!` requires them, the ffi binding and
   format plugins on the main Ractor so Ruby 3.3 workers reach every
@@ -59,11 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   diffs. The installed-gem smoke reports its binding layer.
 
 ### Changed
+- Extraction naming now matches `Omnizip::Extraction` throughout the gem: the native extension is `extraction_native`, the executable is `omnizip-extraction`, and the environment variables are `OMNIZIP_EXTRACTION_PURE_RUBY` and `OMNIZIP_EXTRACTION_NATIVE`.
 - Archive formats are presented through the normal `Omnizip::Formats` layer without a vendor namespace. The format native extension is renamed from `microsoft_native` to `formats_native`, the executable from `omnizip-microsoft` to `omnizip-formats`, and the environment variables to `OMNIZIP_FORMATS_PURE_RUBY` and `OMNIZIP_FORMATS_NATIVE`. Plugin metadata uses `formats_version`, and the plugin configuration path is `~/.omnizip/plugins.yml`. `Omnizip::Extraction` remains the separate recursive extraction feature.
-- Both in-gem native extensions (`formats_native`, `nested_native`)
+- Both in-gem native extensions (`formats_native`, `extraction_native`)
   now pin the unified `omnizip` crate at `0.21.159` (the current engine
   release, matching the vendored cdylib), so the archive format layer and
-  nested-extraction feature ride the same engine fixes as the codec
+  extraction feature ride the same engine fixes as the codec
   and archive tiers. Engine 0.21.158 fixes a Brotli q11 large-window
   (WBITS 26) block-type switch code overflow: a 16 MiB chunk with close
   to 256 block types wrapped an explicit code of 256 to 0 in the

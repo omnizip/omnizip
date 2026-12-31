@@ -8,12 +8,12 @@ RSpec.describe Omnizip::Extraction::Native do
 
   # The pure-Ruby path, bypassing the tier switch, for comparison.
   def ruby_extract(archive, target, recursive: false)
-    ENV["OMNIZIP_NESTED_PURE_RUBY"] = "1"
+    ENV["OMNIZIP_EXTRACTION_PURE_RUBY"] = "1"
     Omnizip::Extraction::Archive.new(archive).extract(
       target, recursive_packages: recursive
     )
   ensure
-    ENV.delete("OMNIZIP_NESTED_PURE_RUBY")
+    ENV.delete("OMNIZIP_EXTRACTION_PURE_RUBY")
   end
 
   def routed_extract(archive, target, recursive: false)
