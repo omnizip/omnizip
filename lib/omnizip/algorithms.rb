@@ -30,5 +30,7 @@ module Omnizip
     autoload :Deflate, "omnizip/algorithms/deflate"
     autoload :Deflate64, "omnizip/algorithms/deflate64"
     autoload :Zstandard, "omnizip/algorithms/zstandard"
+    autoload :LZ4, "omnizip/algorithms/lz4"
+    autoload :LZ4HC, "omnizip/algorithms/lz4"
   end
 end

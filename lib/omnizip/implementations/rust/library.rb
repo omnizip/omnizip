@@ -20,7 +20,7 @@ module Omnizip
         # acceleration surface (both directions by default — Rust is
         # the authority; Ruby is the fallback).
         CODECS = %w[
-          bzip2 zstd lzma xz lzma-alone lzma1 lzma2 lzip
+          bzip2 zstd lz4 lz4hc lzma xz lzma-alone lzma1 lzma2 lzip
           deflate deflate64 zlib gzip ppmd7 ppmd8
         ].freeze
 
