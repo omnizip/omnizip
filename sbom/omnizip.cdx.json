@@ -401,11 +401,11 @@
       "version": "7.1.3"
     },
     {
-      "bom-ref": "pkg:cargo/omnizip@0.21.165",
+      "bom-ref": "pkg:cargo/omnizip@0.21.166",
       "name": "omnizip",
-      "purl": "pkg:cargo/omnizip@0.21.165",
+      "purl": "pkg:cargo/omnizip@0.21.166",
       "type": "library",
-      "version": "0.21.165"
+      "version": "0.21.166"
     },
     {
       "bom-ref": "pkg:gem/ostruct@0.6.3",
@@ -683,11 +683,11 @@
   ],
   "metadata": {
     "component": {
-      "bom-ref": "pkg:gem/omnizip@0.4.64",
+      "bom-ref": "pkg:gem/omnizip@0.4.65",
       "name": "omnizip",
-      "purl": "pkg:gem/omnizip@0.4.64",
+      "purl": "pkg:gem/omnizip@0.4.65",
       "type": "application",
-      "version": "0.4.64"
+      "version": "0.4.65"
     },
     "properties": [
       {
@@ -696,10 +696,10 @@
       },
       {
         "name": "omnizip:engine-crate",
-        "value": "pkg:cargo/omnizip@0.21.165 (also the source of the omnizip-ffi cdylib vendored into platform gems)"
+        "value": "pkg:cargo/omnizip@0.21.166 (also the source of the omnizip-ffi cdylib vendored into platform gems)"
       }
     ],
-    "timestamp": "2027-01-01T04:30:07Z",
+    "timestamp": "2027-01-01T05:12:37Z",
     "tools": [
       {
         "name": "scripts/generate_sbom.py",
@@ -708,7 +708,7 @@
       }
     ]
   },
-  "serialNumber": "urn:uuid:e4498cac-2204-5b94-8e63-5421b3f6fee6",
+  "serialNumber": "urn:uuid:9bf147d0-2092-5c48-8782-2c86d23c9c08",
   "specVersion": "1.5",
   "version": 1
 }
