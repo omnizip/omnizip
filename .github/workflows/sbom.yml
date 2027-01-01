@@ -1,0 +1,52 @@
+name: SBOM
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "omnizip.gemspec"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "lib/omnizip/version.rb"
+      - "scripts/generate_sbom.py"
+      - "scripts/validate_sbom.py"
+      - "sbom/omnizip.cdx.json"
+      - ".github/workflows/sbom.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  sbom:
+    name: Generate CycloneDX SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.4"
+          bundler-cache: false
+      - name: Validate the committed SBOM
+        run: python3 scripts/validate_sbom.py --min-components 1 sbom/omnizip.cdx.json
+      - name: Resolve the Ruby runtime dependency closure (Gemfile.lock is untracked)
+        run: bundle lock
+      - name: Generate SBOM
+        run: |
+          python3 scripts/generate_sbom.py \
+            --gemspec omnizip.gemspec \
+            --lockfile Gemfile.lock \
+            --cargo-lock Cargo.lock \
+            --output sbom/omnizip.cdx.json \
+            --check sbom/omnizip.cdx.json
+      - name: Validate JSON
+        run: python3 scripts/validate_sbom.py sbom/omnizip.cdx.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sbom-omnizip
+          path: sbom/omnizip.cdx.json
+          if-no-files-found: error
