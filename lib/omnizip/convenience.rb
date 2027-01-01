@@ -25,6 +25,11 @@ module Omnizip
         raise ArgumentError, "Input is a directory: #{input_path}"
       end
 
+      if options.delete(:streaming)
+        return Omnizip::Streaming.compress_file(input_path, output_path,
+                                                format: format, **options)
+      end
+
       options = Omnizip::Profile.apply(options, paths: input_path)
 
       if options[:chunked]
@@ -54,8 +59,13 @@ module Omnizip
     # @param compressed_path [String] Path to the compressed file
     # @param output_path [String] Path to write the decompressed data
     # @return [String] +output_path+
-    def decompress_file(compressed_path, output_path)
+    def decompress_file(compressed_path, output_path, streaming: false)
       require_archive!(compressed_path)
+
+      if streaming
+        return Omnizip::Streaming.decompress_file(compressed_path,
+                                                  output_path)
+      end
 
       decompressor = SINGLE_FILE_DECOMPRESSORS[::File.extname(compressed_path).downcase]
       unless decompressor
@@ -96,6 +106,13 @@ module Omnizip
               "individually"
       end
 
+      if options.delete(:streaming)
+        return Omnizip::Streaming.compress_directory(
+          input_dir, output_path, format: format, recursive: recursive,
+          **options
+        )
+      end
+
       options = Omnizip::Profile.apply(options, paths: input_dir)
 
       Omnizip::ArchiveHandler.for(resolve_archive_format(output_path, format)).create(output_path, **options) do |archive|
@@ -116,6 +133,12 @@ module Omnizip
     def extract_archive(archive_path, output_dir, format: DEFAULT_FORMAT,
                         overwrite: false, **options)
       require_archive!(archive_path)
+      if options.delete(:streaming)
+        streaming_format = format == DEFAULT_FORMAT ? nil : format
+        return Omnizip::Streaming.extract_archive(archive_path, output_dir,
+                                                  format: streaming_format,
+                                                  **options)
+      end
       Omnizip::ArchiveHandler.for(resolve_archive_format(archive_path, format, writing: false))
         .extract_to(archive_path, output_dir,
                     overwrite: overwrite, **options)
@@ -372,6 +395,41 @@ module Omnizip
       end
 
       DEFAULT_FORMAT
+    end
+
+    # Bounded-memory file-to-file compression (see
+    # Omnizip::Streaming.compress_file). ZIP/TAR ride the engine stream
+    # writers; 7z is a disk-spilled one-shot fallback.
+    def compress_file_streaming(input_path, output_path, format: nil,
+                                **options)
+      Omnizip::Streaming.compress_file(input_path, output_path,
+                                       format: format, **options)
+    end
+
+    # Bounded-memory directory-to-archive compression (see
+    # Omnizip::Streaming.compress_directory).
+    def compress_directory_streaming(input_dir, output_path, format: nil,
+                                     recursive: true, **options)
+      Omnizip::Streaming.compress_directory(input_dir, output_path,
+                                            format: format,
+                                            recursive: recursive, **options)
+    end
+
+    # Bounded-memory file-to-file decompression/extraction (see
+    # Omnizip::Streaming.decompress_file).
+    def decompress_file_streaming(input_path, output_path, format: nil,
+                                  entry_name: nil, **options)
+      Omnizip::Streaming.decompress_file(input_path, output_path,
+                                         format: format,
+                                         entry_name: entry_name, **options)
+    end
+
+    # Bounded-memory archive extraction to a directory (see
+    # Omnizip::Streaming.extract_archive).
+    def extract_archive_streaming(archive_path, output_dir, format: nil,
+                                  **options)
+      Omnizip::Streaming.extract_archive(archive_path, output_dir,
+                                         format: format, **options)
     end
 
     private

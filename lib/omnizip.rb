@@ -57,6 +57,7 @@ module Omnizip
 
   autoload :Buffer, "omnizip/buffer"
   autoload :Pipe, "omnizip/pipe"
+  autoload :Streaming, "omnizip/streaming"
   autoload :Chunked, "omnizip/chunked"
   autoload :Temp, "omnizip/temp"
   autoload :FileType, "omnizip/file_type"

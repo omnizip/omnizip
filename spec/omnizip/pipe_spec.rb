@@ -242,16 +242,81 @@ RSpec.describe Omnizip::Pipe do
         expect(progress_calls).not_to be_empty
       end
 
-      it "raises error for 7z format" do
+      it "compresses to 7z format and round-trips" do
         compressor = Omnizip::Pipe::StreamCompressor.new(
           input_io,
           output_io,
           :seven_zip,
+          entry_name: "stream.txt",
         )
 
-        expect do
-          compressor.compress
-        end.to raise_error(NotImplementedError, /7z pipe compression/)
+        bytes = compressor.compress
+
+        expect(bytes).to be > 0
+        expect(output_io.string[0..5]).to eq("7z\xBC\xAF\x27\x1C".b)
+
+        output_io.rewind
+        decompressed_io = StringIO.new("".b)
+        Omnizip::Pipe.decompress(output_io, output: decompressed_io)
+        expect(decompressed_io.string).to eq(input_data)
+      end
+
+      it "compresses to 7z format accepted by a reference reader" do
+        seven_zip = ENV["PATH"].to_s.split(File::PATH_SEPARATOR)
+          .map { |dir| File.join(dir, "7zz") }
+          .find { |path| File.executable?(path) }
+        skip "7zz is not installed" unless seven_zip
+
+        compressor = Omnizip::Pipe::StreamCompressor.new(
+          input_io,
+          output_io,
+          :seven_zip,
+          entry_name: "stream.txt",
+        )
+        compressor.compress
+
+        Dir.mktmpdir do |dir|
+          archive = File.join(dir, "pipe.7z")
+          File.binwrite(archive, output_io.string)
+          expect(system(seven_zip, "t", archive,
+                        out: File::NULL, err: File::NULL)).to be true
+        end
+      end
+
+      it "compresses to TAR format and round-trips" do
+        compressor = Omnizip::Pipe::StreamCompressor.new(
+          input_io,
+          output_io,
+          :tar,
+          entry_name: "stream.txt",
+        )
+
+        bytes = compressor.compress
+
+        expect(bytes).to eq(input_data.bytesize)
+        expect(output_io.string.byteslice(257, 5)).to eq("ustar")
+
+        output_io.rewind
+        decompressed_io = StringIO.new("".b)
+        Omnizip::Pipe.decompress(output_io, output: decompressed_io)
+        expect(decompressed_io.string).to eq(input_data)
+      end
+
+      it "produces the same archive bytes for chunked and whole reads" do
+        chunked = StringIO.new("".b)
+        whole = StringIO.new("".b)
+        Omnizip::Pipe.compress(StringIO.new(input_data), chunked,
+                               format: :seven_zip, entry_name: "stream.txt",
+                               chunk_size: 5)
+        Omnizip::Pipe.compress(StringIO.new(input_data), whole,
+                               format: :seven_zip, entry_name: "stream.txt",
+                               chunk_size: 1024 * 1024)
+
+        expect(chunked.string[0..5]).to eq("7z\xBC\xAF\x27\x1C".b)
+        expect(whole.string[0..5]).to eq("7z\xBC\xAF\x27\x1C".b)
+        if Omnizip::Streaming.native_7z_writer?
+          expect(chunked.string).to eq(whole.string)
+        end
       end
     end
   end
@@ -389,6 +454,52 @@ RSpec.describe Omnizip::Pipe do
       output.rewind
       extracted = Omnizip::Buffer.extract_to_memory(output.string)
       expect(extracted.values.first).to eq("")
+    end
+
+    it "round-trips 7z through the directory extractor" do
+      data = "7z directory payload " * 500
+      compressed = StringIO.new("".b)
+      Omnizip::Pipe.compress(StringIO.new(data), compressed,
+                             format: :seven_zip, entry_name: "payload.txt")
+      compressed.rewind
+
+      Dir.mktmpdir do |dir|
+        result = Omnizip::Pipe.decompress(compressed, output_dir: dir)
+        expect(result).to eq("payload.txt" => data.bytesize)
+        expect(File.binread(File.join(dir, "payload.txt"))).to eq(data)
+      end
+    end
+
+    it "round-trips TAR through the directory extractor" do
+      data = "tar directory payload " * 500
+      compressed = StringIO.new("".b)
+      Omnizip::Pipe.compress(StringIO.new(data), compressed,
+                             format: :tar, entry_name: "dir/payload.txt")
+      compressed.rewind
+
+      Dir.mktmpdir do |dir|
+        result = Omnizip::Pipe.decompress(compressed, output_dir: dir)
+        expect(result["dir/payload.txt"]).to eq(data.bytesize)
+        expect(File.binread(File.join(dir, "dir", "payload.txt"))).to eq(data)
+      end
+    end
+
+    it "keeps chunked 7z and whole-file 7z decompression equivalent" do
+      data = ("streaming chunk parity " * 1000).b
+      chunked = StringIO.new("".b)
+      whole = StringIO.new("".b)
+      Omnizip::Pipe.compress(StringIO.new(data), chunked,
+                             format: :seven_zip, entry_name: "data.bin",
+                             chunk_size: 1024)
+      Omnizip::Pipe.compress(StringIO.new(data), whole,
+                             format: :seven_zip, entry_name: "data.bin")
+
+      [chunked, whole].each do |archive|
+        archive.rewind
+        out = StringIO.new("".b)
+        Omnizip::Pipe.decompress(archive, output: out, chunk_size: 2048)
+        expect(out.string).to eq(data)
+      end
     end
 
     it "processes large streams efficiently" do

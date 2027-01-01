@@ -186,6 +186,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
+name = "extraction_native"
+version = "0.1.0"
+dependencies = [
+ "magnus",
+ "omnizip",
+ "rb-sys",
+]
+
+[[package]]
 name = "flate2"
 version = "1.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -325,15 +334,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "extraction_native"
-version = "0.1.0"
-dependencies = [
- "magnus",
- "omnizip",
- "rb-sys",
-]
-
-[[package]]
 name = "nom"
 version = "7.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -345,9 +345,9 @@ dependencies = [
 
 [[package]]
 name = "omnizip"
-version = "0.21.168"
+version = "0.21.169"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b3ed65cd85518dec5792af7f78ec4341c44644e5fa94a4e9505b83e62f58acc3"
+checksum = "be8c6b78347ee7bef7d7d2c4e4938708c9914feff19d128e55536571b11aba7e"
 dependencies = [
  "aes",
  "ctr",

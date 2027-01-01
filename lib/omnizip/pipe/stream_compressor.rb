@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "tmpdir"
+
 module Omnizip
   module Pipe
     # Stream-based compression for pipe operations
@@ -7,6 +9,17 @@ module Omnizip
     # Accepts any IO-like input source and writes compressed output
     # to any IO-like sink, using chunk-based processing to avoid
     # loading entire streams into memory.
+    #
+    # ZIP and TAR pipe compression stream through the engine's
+    # `ZipStreamWriter` / `TarStreamWriter` (0.21.169): the input is
+    # spilled to a temporary file in fixed chunks and the entry body is
+    # copied straight into the archive, so Ruby memory is bounded by the
+    # chunk size. 7z has no incremental engine writer: the input is
+    # spilled to disk and handed to the engine's deterministic 7z writer
+    # (one-shot fallback: the archive is materialized in memory).
+    #
+    # Without the native extension the pure-Ruby ZIP/TAR/7z writers run
+    # as documented one-shot fallbacks.
     #
     # @example Compress stdin to stdout
     #   compressor = StreamCompressor.new($stdin, $stdout, :zip)
@@ -30,12 +43,13 @@ module Omnizip
       #
       # @param input [IO] Input stream to compress
       # @param output [IO] Output stream for compressed data
-      # @param format [Symbol] Archive format (:zip, :seven_zip)
+      # @param format [Symbol] Archive format (:zip, :tar, :seven_zip)
       # @param compression [Symbol, nil] Compression algorithm
       # @param options [Hash] Compression options
       # @option options [String] :entry_name Name for entry (default: 'stream.dat')
       # @option options [Integer] :chunk_size Read buffer size
       # @option options [Integer] :level Compression level (1-9)
+      # @option options [Integer] :mtime Override deterministic entry mtime
       # @option options [Proc] :progress Progress callback
       def initialize(input, output, format, compression: nil, **options)
         @input = input
@@ -52,14 +66,17 @@ module Omnizip
       # Compress input stream to output stream
       #
       # Reads input in chunks and writes compressed output,
-      # maintaining constant memory usage regardless of input size.
+      # maintaining bounded memory usage for the streaming formats.
       #
-      # @return [Integer] Total bytes written to output
+      # @return [Integer] Total payload bytes written (input bytes for
+      #   compression; kept for compatibility with the ZIP path)
       # @raise [ArgumentError] If format is unsupported
       def compress
         case @format
         when :zip
           compress_zip
+        when :tar
+          compress_tar
         when :seven_zip, :"7z"
           compress_7z
         else
@@ -73,35 +90,129 @@ module Omnizip
 
       # Compress to ZIP format
       #
-      # Creates a single-entry ZIP archive from the input stream.
-      # Uses chunked reading to handle arbitrarily large inputs.
+      # Native tier: spill input to a temp file in chunks, stream it
+      # through `ZipStreamWriter` into a temp ZIP, then copy the archive
+      # to the output IO in chunks. Pure-Ruby fallback: the existing
+      # `Zip::OutputStream` (buffers the entry body).
       def compress_zip
         entry_name = @options[:entry_name] || "stream.dat"
-        level = @options[:level]
+        if native_writers?
+          Dir.mktmpdir("omnizip_pipe_zip") do |tmp|
+            input_path = File.join(tmp, "payload")
+            archive_path = File.join(tmp, "stream.zip")
+            spill_input(input_path)
+            compression = (@compression || @options[:compression] || :deflate).to_s
+            writer = Formats::Native::ZipStreamWriter.create(archive_path,
+                                                             compression)
+            writer.add_file(entry_name, input_path,
+                            @options[:mtime] ? @options[:mtime].to_i : 0, 0)
+            writer.finish
+            copy_to_output(archive_path)
+          end
+          return
+        end
 
+        level = @options[:level]
         Omnizip::Zip::OutputStream.open(@output) do |zos|
-          # Create entry with optional compression level
           entry_options = {}
           entry_options[:level] = level if level
-
+          entry_options[:compression] = @compression if @compression
           zos.put_next_entry(entry_name, **entry_options)
-
-          # Stream chunks from input to output
           stream_chunks(zos)
+        end
+      end
+
+      # Compress to TAR format
+      #
+      # Native tier: spill input in chunks, stream through the engine's
+      # `TarStreamWriter` (64 KiB copy buffer, no entry retained), copy
+      # the temp archive to the output IO. Pure-Ruby fallback: the Ruby
+      # `Tar::Writer` (one-shot entry read).
+      def compress_tar
+        entry_name = @options[:entry_name] || "stream.tar"
+        Dir.mktmpdir("omnizip_pipe_tar") do |tmp|
+          input_path = File.join(tmp, "payload")
+          archive_path = File.join(tmp, "stream.tar")
+          spill_input(input_path)
+          if native_tar_writer?
+            writer = Formats::Native::TarStreamWriter.create(archive_path)
+            writer.add_file(entry_name, input_path,
+                            @options[:mtime] ? @options[:mtime].to_i : 0, 0)
+            writer.finish
+          else
+            Omnizip::Formats::Tar::Writer.create(archive_path) do |writer|
+              writer.add(entry_name, input_path)
+            end
+          end
+          copy_to_output(archive_path)
         end
       end
 
       # Compress to 7z format
       #
-      # Note: 7z streaming support is limited due to format requirements.
-      # For full 7z support, use file-based operations.
+      # 7z has no incremental engine writer in 0.21.169: the input is
+      # spilled to disk in fixed chunks and handed to the engine's
+      # deterministic writer (or the Ruby 7z writer without the native
+      # extension). Both materialize the archive in memory — the
+      # documented one-shot fallback.
       def compress_7z
-        raise NotImplementedError,
-              "7z pipe compression not yet implemented. " \
-              "Use file-based operations for 7z format."
+        entry_name = @options[:entry_name] || "stream.dat"
+        Dir.mktmpdir("omnizip_pipe_7z") do |tmp|
+          input_path = File.join(tmp, "payload")
+          archive_path = File.join(tmp, "stream.7z")
+          spill_input(input_path)
+          method = (@compression || @options[:algorithm] || :lzma2).to_s
+          method = "lzma2" if method == "seven_zip"
+          if native_7z_writer?
+            writer = Formats::Native::SevenZipWriter.create(archive_path,
+                                                           method)
+            writer.add_file(entry_name, input_path,
+                            @options[:mtime] ? @options[:mtime].to_i : 0, 0)
+            writer.finish
+          else
+            options = { algorithm: :lzma2, solid: true }
+            options[:level] = @options[:level] if @options[:level]
+            writer = Formats::SevenZip::Writer.new(archive_path, options)
+            writer.add_file(input_path, entry_name)
+            writer.write
+          end
+          copy_to_output(archive_path)
+        end
       end
 
-      # Stream data in chunks from input to output
+      # Copy the input stream into +path+ in chunks, updating progress.
+      #
+      # @param path [String] Destination path
+      def spill_input(path)
+        File.open(path, "wb") do |file|
+          loop do
+            chunk = @input.read(@chunk_size)
+            break unless chunk
+
+            file.write(chunk)
+            @bytes_read += chunk.bytesize
+            @bytes_written += chunk.bytesize
+            @progress_callback&.call(@bytes_read, @bytes_written)
+          end
+        end
+      rescue IOError, SystemCallError => e
+        raise Omnizip::Error, "Stream compression failed: #{e.message}"
+      end
+
+      # Copy a completed temporary archive to the output stream.
+      #
+      # @param path [String] Archive path
+      def copy_to_output(path)
+        File.open(path, "rb") do |file|
+          while (chunk = file.read(@chunk_size))
+            @output.write(chunk)
+          end
+        end
+      rescue IOError, SystemCallError => e
+        raise Omnizip::Error, "Stream compression failed: #{e.message}"
+      end
+
+      # Stream raw payload bytes from input to output (pure-Ruby ZIP).
       #
       # @param output_stream [IO] Stream to write chunks to
       def stream_chunks(output_stream)
@@ -118,6 +229,18 @@ module Omnizip
         end
       rescue IOError, SystemCallError => e
         raise Omnizip::Error, "Stream compression failed: #{e.message}"
+      end
+
+      def native_writers?
+        Formats::Native.stream_writers_available?
+      end
+
+      def native_tar_writer?
+        native_writers?
+      end
+
+      def native_7z_writer?
+        Formats::Native.seven_zip_writer_available?
       end
     end
   end

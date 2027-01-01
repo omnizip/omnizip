@@ -4,8 +4,11 @@
 //! recursively expand archives inside archives (`extract_recursive`), each
 //! returning an array of `[path, binary content]` pairs.
 
-use magnus::{function, prelude::*, Error, RArray, RString, Ruby};
+use magnus::{function, prelude::*, Error, RArray, RHash, RString, Ruby};
 use omnizip::extraction::walker::ExtractedFile;
+use omnizip::extraction::{
+    extract_to_dir_with_options, StreamExtractOptions, StreamFormat,
+};
 
 // `ruby/internal/intern/load.h`: marks the extension being initialized
 // Ractor-safe, so its methods are callable from non-main Ractors. The
@@ -79,6 +82,75 @@ fn extract_selected(
     pairs(&ruby, out)
 }
 
+
+/// Streaming extraction to a directory through the engine's bounded-memory
+/// `extract_to_dir_with_options` API (TAR, compressed TAR wrappers,
+/// single-file gzip/bzip2/zstd/xz and ZIP).
+///
+/// Option arguments: `buffer_size` <= 0 keeps the engine default (64 KiB);
+/// each limit < 0 keeps the engine's default policy, 0 disables that
+/// limit, and a positive value caps it.
+fn stream_extract_to_dir(
+    archive: String,
+    output_dir: String,
+    buffer_size: i64,
+    max_total_size: i64,
+    max_entry_size: i64,
+    max_entry_count: i64,
+    max_ratio: i64,
+) -> Result<RHash, Error> {
+    let mut options = StreamExtractOptions::new();
+    if buffer_size > 0 {
+        options = options.with_buffer_size(usize::try_from(buffer_size).unwrap_or(usize::MAX));
+    }
+    let mut policy = options.policy.clone();
+    if max_total_size >= 0 {
+        policy.max_total_size = (max_total_size > 0)
+            .then(|| u64::try_from(max_total_size).unwrap_or(u64::MAX));
+    }
+    if max_entry_size >= 0 {
+        policy.max_entry_size =
+            (max_entry_size > 0).then(|| u64::try_from(max_entry_size).unwrap_or(u64::MAX));
+    }
+    if max_entry_count >= 0 {
+        policy.max_entry_count =
+            (max_entry_count > 0).then(|| u64::try_from(max_entry_count).unwrap_or(u64::MAX));
+    }
+    if max_ratio >= 0 {
+        policy.max_ratio = (max_ratio > 0).then(|| u64::try_from(max_ratio).unwrap_or(u64::MAX));
+    }
+    options = options.with_policy(policy);
+
+    let stats = extract_to_dir_with_options(&archive, &output_dir, &options).map_err(error)?;
+    let hash = Ruby::get()
+        .expect("Ruby VM available in extension calls")
+        .hash_new();
+    hash.aset("format", stream_format_name(stats.format))?;
+    hash.aset("entries", stats.entries)?;
+    hash.aset("files", stats.files)?;
+    hash.aset("directories", stats.directories)?;
+    hash.aset("symlinks", stats.symlinks)?;
+    hash.aset("hard_links", stats.hard_links)?;
+    hash.aset("skipped", stats.skipped)?;
+    hash.aset("bytes_written", stats.bytes_written)?;
+    Ok(hash)
+}
+
+fn stream_format_name(format: StreamFormat) -> &'static str {
+    match format {
+        StreamFormat::Tar => "tar",
+        StreamFormat::TarGz => "tar_gz",
+        StreamFormat::TarBz2 => "tar_bz2",
+        StreamFormat::TarZst => "tar_zst",
+        StreamFormat::TarXz => "tar_xz",
+        StreamFormat::Gzip => "gzip",
+        StreamFormat::Bzip2 => "bzip2",
+        StreamFormat::Zstd => "zstd",
+        StreamFormat::Xz => "xz",
+        StreamFormat::Zip => "zip",
+    }
+}
+
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
     // SAFETY: see the declaration above — runs inside this extension's init.
@@ -94,5 +166,9 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.define_module_function("extract", function!(extract, 2))?;
     module.define_module_function("extract_recursive", function!(extract_recursive, 2))?;
     module.define_module_function("extract_selected", function!(extract_selected, 4))?;
+    module.define_module_function(
+        "stream_extract_to_dir",
+        function!(stream_extract_to_dir, 7),
+    )?;
     Ok(())
 }
