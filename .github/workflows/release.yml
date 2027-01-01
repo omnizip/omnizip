@@ -76,6 +76,15 @@ jobs:
         with:
           ruby-version: "3.4"
 
+      - name: Enable signed RubyGems attestations
+        run: |
+          # RubyGems 4.1+ can attach the Sigstore attestation in gem push
+          # (and --attestation); sigstore-cli is the signer it invokes.
+          gem update --system 4.1.4
+          gem install --no-document sigstore-cli -v 0.3.0
+          ruby -e 'abort("RubyGems 4.1+ required for attestations") unless Gem::Version.new(Gem::VERSION) >= Gem::Version.new("4.1.0")'
+          gem exec --conservative sigstore-cli help >/dev/null
+
       - uses: actions/download-artifact@v4
         with:
           name: platform-gems
@@ -87,12 +96,15 @@ jobs:
 
       - name: Push platform gems
         run: |
+          set -euo pipefail
           shopt -s nullglob
           gems=(pkg/omnizip-*.gem)
           test "${#gems[@]}" -gt 0
           for gem in "${gems[@]}"; do
-            echo "pushing $gem"
-            out=$(gem push "$gem" 2>&1) || {
+            attestation="${gem}.sigstore.json"
+            gem exec --conservative sigstore-cli sign "$gem" --bundle "$attestation"
+            echo "pushing $gem with Sigstore attestation"
+            out=$(gem push --attestation "$attestation" "$gem" 2>&1) || {
               # A re-run of a partial push hits versions that already
               # exist on rubygems — that is the SUCCESS state for them;
               # anything else is a real failure.
@@ -100,4 +112,22 @@ jobs:
               echo "$out" | grep -q "Repushing of gem" || exit 1
             }
             sleep 2
+          done
+
+      - name: Verify pushed gems carry Sigstore attestations
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          for gem in pkg/omnizip-*.gem; do
+            name="$(basename "$gem" .gem)"
+            count=0
+            for attempt in 1 2 3 4 5; do
+              body="$(curl -fsS "https://rubygems.org/api/v1/attestations/${name}.json" || echo '[]')"
+              count="$(printf '%s' "$body" | python3 -c 'import json, sys; print(len(json.load(sys.stdin)))')"
+              if [ "$count" -gt 0 ]; then break; fi
+              echo "attempt $attempt: no attestation yet for $name"
+              sleep 5
+            done
+            echo "$name: $count attestation(s)"
+            test "$count" -gt 0
           done
