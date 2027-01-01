@@ -14,6 +14,8 @@ module Omnizip
     Deflate
     Deflate64
     Zstandard
+    LZ4
+    LZ4HC
   end
 end
 
@@ -26,3 +28,5 @@ Omnizip::AlgorithmRegistry.register(:bzip2, Omnizip::Algorithms::BZip2)
 Omnizip::AlgorithmRegistry.register(:deflate, Omnizip::Algorithms::Deflate)
 Omnizip::AlgorithmRegistry.register(:deflate64, Omnizip::Algorithms::Deflate64)
 Omnizip::AlgorithmRegistry.register(:zstandard, Omnizip::Algorithms::Zstandard)
+Omnizip::AlgorithmRegistry.register(:lz4, Omnizip::Algorithms::LZ4)
+Omnizip::AlgorithmRegistry.register(:lz4hc, Omnizip::Algorithms::LZ4HC)
