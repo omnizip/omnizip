@@ -345,9 +345,9 @@ dependencies = [
 
 [[package]]
 name = "omnizip"
-version = "0.21.166"
+version = "0.21.167"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d4d1112fc9b69557fcef8efb623c2787df41a2c619734c67584a75aa21118682"
+checksum = "776b48f991e0f7577844c240b4462d20d1a616488fcb96068f132073ac071120"
 dependencies = [
  "aes",
  "ctr",
