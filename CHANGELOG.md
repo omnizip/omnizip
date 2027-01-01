@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- Ruby streaming parity (#299): `Omnizip::Pipe::StreamCompressor` now
+  compresses 7z and TAR as well as ZIP (no `NotImplementedError`), and
+  `StreamDecompressor` handles ZIP, 7z, TAR, compressed TAR wrappers and
+  single-file gzip/bzip2/zstd/xz via disk-spilled input plus the engine
+  streaming extraction. New `Omnizip::Streaming` file-to-file and
+  directory APIs ride `extract_to_dir_with_options`, `TarStreamWriter`
+  and `ZipStreamWriter` from engine 0.21.169 (bound through the
+  `extraction_native` / `formats_native` extensions), with
+  `Omnizip.*_streaming` convenience aliases and a `streaming: true`
+  opt-in on the existing convenience methods. Memory contract and
+  one-shot fallbacks are documented in README/CONTEXT.
+- `formats_native` exposes `ZipStreamWriter`, `TarStreamWriter` and
+  `SevenZipWriter`; `extraction_native` exposes `stream_extract_to_dir`
+  (engine `extract_to_dir_with_options`).
 - The archive format layer and the separate extraction feature are wired
   to the Rust engine through the in-gem magnus extensions on every entry point:
   - `Omnizip::Formats::CAB::Parser`, `KWAJ::Parser` and `SZDD::Parser`
@@ -62,7 +76,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Extraction naming now matches `Omnizip::Extraction` throughout the gem: the native extension is `extraction_native`, the executable is `omnizip-extraction`, and the environment variables are `OMNIZIP_EXTRACTION_PURE_RUBY` and `OMNIZIP_EXTRACTION_NATIVE`.
 - Archive formats are presented through the normal `Omnizip::Formats` layer without a vendor namespace. The format native extension is renamed from `microsoft_native` to `formats_native`, the executable from `omnizip-microsoft` to `omnizip-formats`, and the environment variables to `OMNIZIP_FORMATS_PURE_RUBY` and `OMNIZIP_FORMATS_NATIVE`. Plugin metadata uses `formats_version`, and the plugin configuration path is `~/.omnizip/plugins.yml`. `Omnizip::Extraction` remains the separate recursive extraction feature.
 - Both in-gem native extensions (`formats_native`, `extraction_native`)
-  now pin the unified `omnizip` crate at `0.21.168` (the current engine
+  now pin the unified `omnizip` crate at `0.21.169` (the current engine
   release, matching the vendored cdylib), so the archive format layer and
   extraction feature ride the same engine fixes as the codec
   and archive tiers. Engine 0.21.158 fixes a Brotli q11 large-window

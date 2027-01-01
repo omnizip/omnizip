@@ -35,6 +35,36 @@ module Omnizip
           available? && !defined?(Omnizip::Extraction::Native.extract_recursive).nil?
         end
 
+        # Whether the loaded engine exposes the streaming extraction API
+        # (engine 0.21.169 `extract_to_dir_with_options`).
+        def stream_extract_available?
+          available? && !defined?(Omnizip::Extraction::Native.stream_extract_to_dir).nil?
+        end
+
+        # Bounded-memory streaming extraction of an archive file to a
+        # directory (engine `extract_to_dir_with_options`). Returns the
+        # engine stats hash (format, entries, files, directories,
+        # symlinks, hard_links, skipped, bytes_written).
+        #
+        # Each limit keyword is optional: +nil+ disables that guard,
+        # a positive integer caps it, and -1 keeps the engine's default
+        # policy limit. +buffer_size+ is the fixed entry copy buffer
+        # (nil keeps the engine default, 64 KiB).
+        def extract_to_dir(archive_path, output_dir, buffer_size: nil,
+                           max_total_size: nil, max_entry_size: nil,
+                           max_entry_count: nil, max_ratio: nil)
+          unless stream_extract_available?
+            raise LoadError, "streaming extraction is unavailable"
+          end
+
+          Omnizip::Extraction::Native.stream_extract_to_dir(
+            archive_path.to_s, output_dir.to_s,
+            buffer_size.to_i,
+            max_total_size.to_i, max_entry_size.to_i,
+            max_entry_count.to_i, max_ratio.to_i,
+          )
+        end
+
         private
 
         def probe

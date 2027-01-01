@@ -21,7 +21,12 @@ use omnizip::lit::writer::LitWriter;
 use omnizip::lit::Lit;
 use omnizip::szdd::SzddFormat;
 use omnizip::{kwaj, oab, szdd};
+use omnizip::archive_core::{ArchiveWriter, NewEntry, WriteOptions};
+use omnizip::sevenzip::writer::{SevenZipMethod, SevenZipWriter};
+use omnizip::tar::TarStreamWriter;
+use omnizip::zip::{ZipMethod, ZipStreamWriter};
 use std::cell::RefCell;
+use std::fs::File;
 use std::path::Path;
 
 // `ruby/internal/intern/load.h`: marks the extension being initialized
@@ -688,6 +693,262 @@ fn oab_compress_incremental(
     Ok(bytes_string(&bytes))
 }
 
+
+// ---------------------------------------------------------------------------
+// Bounded-memory streaming writers (engine 0.21.169 TarStreamWriter /
+// ZipStreamWriter) and the deterministic 7z writer.
+// ---------------------------------------------------------------------------
+
+fn entry_options(mtime: i64, mode: i64) -> WriteOptions {
+    let mut options = WriteOptions::deterministic();
+    if mtime > 0 {
+        options.mtime = mtime as u64;
+    }
+    if mode > 0 {
+        options.file_mode = (mode as u32) & 0o7777;
+    }
+    options
+}
+
+fn read_size(path: &Path) -> Result<u64, Error> {
+    let meta = std::fs::metadata(path).map_err(error)?;
+    if meta.is_dir() {
+        return Err(error(format!("source path is a directory: {}", path.display())));
+    }
+    Ok(meta.len())
+}
+
+/// Native `ZipStreamWriter`: streams entry bodies from source files
+/// straight into a seekable ZIP sink (fixed 64 KiB copy buffer, no entry
+/// body retained in memory).
+#[wrap(class = "Omnizip::Formats::Native::ZipStreamWriter", free_immediately)]
+struct RZipStreamWriter(RefCell<Option<ZipStreamWriter<File>>>);
+
+impl RZipStreamWriter {
+    fn create(path: String, compression: String) -> Result<Self, Error> {
+        let writer = ZipStreamWriter::create(Path::new(&path)).map_err(error)?;
+        let writer = match compression.as_str() {
+            "" | "deflate" => writer,
+            "store" | "none" => writer.with_method(ZipMethod::Store),
+            other => {
+                return Err(error(format!(
+                    "unsupported ZIP streaming method `{other}` (store or deflate)"
+                )));
+            }
+        };
+        Ok(Self(RefCell::new(Some(writer))))
+    }
+
+    fn add_file(&self, name: String, source_path: String, mtime: i64, mode: i64) -> Result<(), Error> {
+        let path = Path::new(&source_path);
+        let size = read_size(path)?;
+        let mut file = File::open(path).map_err(error)?;
+        let options = entry_options(mtime, mode);
+        let entry = NewEntry::file(name, &options);
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("ZIP stream writer has been closed"))?;
+        writer
+            .add_file_stream(&entry, size, &mut file, &options)
+            .map_err(error)
+    }
+
+    fn add_data(&self, name: String, data: RString, mtime: i64) -> Result<(), Error> {
+        let options = entry_options(mtime, 0);
+        let entry = NewEntry::file(name, &options);
+        let bytes = data.to_bytes();
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("ZIP stream writer has been closed"))?;
+        writer
+            .add_file(&entry, bytes.as_ref(), &options)
+            .map_err(error)
+    }
+
+    fn add_directory(&self, name: String, mtime: i64, mode: i64) -> Result<(), Error> {
+        let mut options = entry_options(mtime, mode);
+        if mode > 0 {
+            options.dir_mode = (mode as u32) & 0o7777;
+        }
+        let entry = NewEntry::directory(name, &options);
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("ZIP stream writer has been closed"))?;
+        writer.add_directory(&entry, &options).map_err(error)
+    }
+
+    fn finish(&self) -> Result<(), Error> {
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("ZIP stream writer has been closed"))?;
+        writer.finish().map_err(error)
+    }
+}
+
+/// Native `TarStreamWriter`: writes each header/body/padding directly to
+/// the output file (memory independent of archive size).
+#[wrap(class = "Omnizip::Formats::Native::TarStreamWriter", free_immediately)]
+struct RTarStreamWriter(RefCell<Option<TarStreamWriter<File>>>);
+
+impl RTarStreamWriter {
+    fn create(path: String) -> Result<Self, Error> {
+        let writer = TarStreamWriter::create(Path::new(&path)).map_err(error)?;
+        Ok(Self(RefCell::new(Some(writer))))
+    }
+
+    fn add_file(&self, name: String, source_path: String, mtime: i64, mode: i64) -> Result<(), Error> {
+        let path = Path::new(&source_path);
+        let size = read_size(path)?;
+        let mut file = File::open(path).map_err(error)?;
+        let options = entry_options(mtime, mode);
+        let entry = NewEntry::file(name, &options);
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("TAR stream writer has been closed"))?;
+        writer
+            .add_file_stream(&entry, size, &mut file, &options)
+            .map_err(error)
+    }
+
+    fn add_data(&self, name: String, data: RString, mtime: i64) -> Result<(), Error> {
+        let options = entry_options(mtime, 0);
+        let entry = NewEntry::file(name, &options);
+        let bytes = data.to_bytes();
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("TAR stream writer has been closed"))?;
+        writer
+            .add_file(&entry, bytes.as_ref(), &options)
+            .map_err(error)
+    }
+
+    fn add_directory(&self, name: String, mtime: i64, mode: i64) -> Result<(), Error> {
+        let mut options = entry_options(mtime, mode);
+        if mode > 0 {
+            options.dir_mode = (mode as u32) & 0o7777;
+        }
+        let entry = NewEntry::directory(name, &options);
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("TAR stream writer has been closed"))?;
+        writer.add_directory(&entry, &options).map_err(error)
+    }
+
+    fn finish(&self) -> Result<(), Error> {
+        let mut guard = self.0.borrow_mut();
+        let writer = guard
+            .as_mut()
+            .ok_or_else(|| error("TAR stream writer has been closed"))?;
+        writer.finish().map_err(error)
+    }
+}
+
+/// Native deterministic 7z writer (engine `SevenZipWriter`). The engine
+/// materializes the archive in memory, so this is the documented
+/// one-shot fallback for 7z output; callers spill inputs on disk first.
+#[wrap(class = "Omnizip::Formats::Native::SevenZipWriter", free_immediately)]
+struct RSevenZipWriter {
+    inner: RefCell<SevenZipWriter>,
+    output_path: String,
+    method: SevenZipMethod,
+    finished: RefCell<bool>,
+}
+
+impl RSevenZipWriter {
+    fn create(output_path: String, method: String) -> Result<Self, Error> {
+        let parsed = match method.as_str() {
+            "" | "lzma2" | "lzma" => SevenZipMethod::Lzma2,
+            "copy" | "store" | "none" => SevenZipMethod::Copy,
+            "deflate" => SevenZipMethod::Deflate,
+            "bzip2" => SevenZipMethod::Bzip2,
+            "ppmd" | "ppmd7" => SevenZipMethod::Ppmd,
+            other => {
+                return Err(error(format!("unsupported 7z streaming method `{other}`")));
+            }
+        };
+        let mut writer = SevenZipWriter::new(parsed);
+        writer = writer.with_solid(false);
+        Ok(Self {
+            inner: RefCell::new(writer),
+            output_path,
+            method: parsed,
+            finished: RefCell::new(false),
+        })
+    }
+
+    fn ensure_open(&self) -> Result<(), Error> {
+        if *self.finished.borrow() {
+            return Err(error("7z writer has already finished"));
+        }
+        Ok(())
+    }
+
+    fn add_file(&self, name: String, source_path: String, mtime: i64, mode: i64) -> Result<(), Error> {
+        self.ensure_open()?;
+        let data = std::fs::read(Path::new(&source_path)).map_err(error)?;
+        let options = entry_options(mtime, mode);
+        let entry = NewEntry::file(name, &options);
+        self.inner
+            .borrow_mut()
+            .add_file(&entry, &data, &options)
+            .map_err(error)
+    }
+
+    fn add_data(&self, name: String, data: RString, mtime: i64, _mode: i64) -> Result<(), Error> {
+        self.ensure_open()?;
+        let options = entry_options(mtime, 0);
+        let entry = NewEntry::file(name, &options);
+        let bytes = data.to_bytes();
+        self.inner
+            .borrow_mut()
+            .add_file(&entry, bytes.as_ref(), &options)
+            .map_err(error)
+    }
+
+    fn add_directory(&self, name: String, mtime: i64, mode: i64) -> Result<(), Error> {
+        self.ensure_open()?;
+        let mut options = entry_options(mtime, mode);
+        if mode > 0 {
+            options.dir_mode = (mode as u32) & 0o7777;
+        }
+        let entry = NewEntry::directory(name, &options);
+        self.inner
+            .borrow_mut()
+            .add_directory(&entry, &options)
+            .map_err(error)
+    }
+
+    fn finish(&self) -> Result<i64, Error> {
+        self.ensure_open()?;
+        let options = WriteOptions::deterministic();
+        let bytes = self
+            .inner
+            .borrow_mut()
+            .finish_bytes(&options)
+            .map_err(error)?;
+        std::fs::write(Path::new(&self.output_path), &bytes).map_err(error)?;
+        *self.finished.borrow_mut() = true;
+        Ok(bytes.len() as i64)
+    }
+
+    fn method(&self) -> &'static str {
+        match self.method {
+            SevenZipMethod::Copy => "copy",
+            SevenZipMethod::Deflate => "deflate",
+            SevenZipMethod::Bzip2 => "bzip2",
+            SevenZipMethod::Lzma2 => "lzma2",
+            SevenZipMethod::Ppmd => "ppmd",
+        }
+    }
+}
+
 #[magnus::init]
 fn init(ruby: &Ruby) -> Result<(), Error> {
     // SAFETY: see the declaration above — runs inside this extension's init.
@@ -822,6 +1083,31 @@ fn init(ruby: &Ruby) -> Result<(), Error> {
     module.define_module_function("validate", function!(validate, 2))?;
     module.define_module_function("salvage_cab", function!(salvage_cab, 1))?;
     module.define_module_function("repair_cab", function!(repair_cab, 2))?;
+
+    let zip_stream = module.define_class("ZipStreamWriter", ruby.class_object())?;
+    zip_stream.define_singleton_method("create", function!(RZipStreamWriter::create, 2))?;
+    zip_stream.define_method("add_file", method!(RZipStreamWriter::add_file, 4))?;
+    zip_stream.define_method("add_data", method!(RZipStreamWriter::add_data, 3))?;
+    zip_stream.define_method("add_directory", method!(RZipStreamWriter::add_directory, 3))?;
+    zip_stream.define_method("finish", method!(RZipStreamWriter::finish, 0))?;
+
+    let tar_stream = module.define_class("TarStreamWriter", ruby.class_object())?;
+    tar_stream.define_singleton_method("create", function!(RTarStreamWriter::create, 1))?;
+    tar_stream.define_method("add_file", method!(RTarStreamWriter::add_file, 4))?;
+    tar_stream.define_method("add_data", method!(RTarStreamWriter::add_data, 3))?;
+    tar_stream.define_method("add_directory", method!(RTarStreamWriter::add_directory, 3))?;
+    tar_stream.define_method("finish", method!(RTarStreamWriter::finish, 0))?;
+
+    let seven_zip_stream = module.define_class("SevenZipWriter", ruby.class_object())?;
+    seven_zip_stream.define_singleton_method(
+        "create",
+        function!(RSevenZipWriter::create, 2),
+    )?;
+    seven_zip_stream.define_method("add_file", method!(RSevenZipWriter::add_file, 4))?;
+    seven_zip_stream.define_method("add_data", method!(RSevenZipWriter::add_data, 4))?;
+    seven_zip_stream.define_method("add_directory", method!(RSevenZipWriter::add_directory, 3))?;
+    seven_zip_stream.define_method("finish", method!(RSevenZipWriter::finish, 0))?;
+    seven_zip_stream.define_method("method", method!(RSevenZipWriter::method, 0))?;
 
     let modifier = module.define_class("Modifier", ruby.class_object())?;
     modifier.define_singleton_method("new", function!(RModifier::new, 1))?;

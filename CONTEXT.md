@@ -78,3 +78,30 @@ here.
 - **Buffer** — `Omnizip::Buffer`: in-memory archive create/read for
   ZIP (stream-based) and 7z (through the bridge). Format detection
   compares binary magic literals.
+
+## Streaming and bounded memory
+
+- **Streaming file API** — `Omnizip::Streaming`: bounded-memory
+  file-to-file and directory operations (`compress_file`,
+  `compress_directory`, `decompress_file`, `extract_archive`), plus the
+  `streaming: true` opt-in on the convenience methods and the
+  `*_streaming` convenience aliases.
+- **Stream writer tier** — the engine's `ZipStreamWriter` and
+  `TarStreamWriter`, bound in `formats_native`; entry bodies are copied
+  in fixed chunks and never retained. Memory contract: entry metadata
+  plus the 64 KiB copy buffer.
+- **Streaming extraction tier** — `extraction_native`'s binding of the
+  engine's `extract_to_dir_with_options`; streams TAR, compressed TAR
+  wrappers, single-file gzip/bzip2/zstd/xz and ZIP to a directory under
+  the engine's security policy and a fixed copy buffer (`buffer_size`).
+- **Pipe spill** — pipe input is copied to a temp file in fixed chunks;
+  `Omnizip::Pipe::StreamCompressor` / `StreamDecompressor` never read the
+  whole stream into Ruby memory. 7z, TAR and ZIP are supported; TAR and
+  compressed/single-file streams decompress through the streaming
+  extraction tier, ZIP entries stream incrementally in pure Ruby.
+- **One-shot fallback** — paths without an incremental engine API in
+  0.21.169: 7z write (archive materialized in memory after a disk spill),
+  7z solid-folder read (folder decoded as a unit), TAR.XZ and
+  non-incremental ZIP entry methods (bounded buffered inside the engine),
+  and the pure-Ruby writers/readers used when the native extensions are
+  unavailable. Their limits are documented in the README.

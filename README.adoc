@@ -149,6 +149,52 @@ archives between formats; the chunked reader/writer processes inputs far
 larger than RAM; `Omnizip::ArchiveRepairCommand` routes structural
 repair. See the guides below.
 
+=== Streaming and bounded-memory APIs
+
+`Omnizip::Streaming` (also exposed as `Omnizip.compress_file_streaming`,
+`Omnizip.compress_directory_streaming`, `Omnizip.decompress_file_streaming`
+and `Omnizip.extract_archive_streaming`, or with `streaming: true` on the
+matching convenience methods) moves files and directories without loading
+them whole:
+
+....
+Omnizip.compress_file_streaming("input.bin", "output.zip")
+Omnizip.compress_directory_streaming("docs/", "docs.tar")
+Omnizip.decompress_file_streaming("output.zip", "restored.bin")
+Omnizip.extract_archive_streaming("output.zip", "extracted/")
+Omnizip::Pipe.compress($stdin, $stdout, format: :seven_zip)   # 7z OK
+....
+
+Memory contract (engine 0.21.169):
+
+* ZIP and TAR creation use the engine's `ZipStreamWriter` /
+  `TarStreamWriter`: entry bodies are copied in fixed chunks (64 KiB) and
+  never buffered; memory is the central-directory / entry metadata plus
+  the copy buffer. `:compression` supports ZIP `:store` and `:deflate`;
+  the streaming deflate encoder has no level knob (a `:level` option is
+  ignored on this path).
+* Directory extraction uses the engine's `extract_to_dir_with_options`
+  for TAR, `.tar.gz`/`.tgz`, `.tar.bz2`/`.tbz2`, `.tar.zst`/`.tzst`,
+  `.tar.xz`/`.txz`, single-file `.gz`/`.bz2`/`.zst`/`.xz` and ZIP. The
+  working set is the engine's 64 KiB copy buffer (tunable with
+  `buffer_size:`) plus per-format decoder state (TAR metadata capped at
+  1 MiB, bzip2 one block, zstd back-reference window, ZIP per-codec
+  state). TAR.XZ and ZIP entries whose method has no incremental engine
+  decoder are bounded buffered fallbacks inside the engine (capped by the
+  policy limits, not a fixed constant); pass `max_total_size:`,
+  `max_entry_size:`, `max_entry_count:` or `max_ratio:` to tighten the
+  limits (they are disabled by default for streaming extraction).
+* Pipe input is always spilled to a temporary file in fixed-size chunks,
+  so non-seekable streams (stdin) never sit in Ruby memory. ZIP
+  decompression streams STORE/DEFLATE entries incrementally in pure Ruby
+  when the native extension is absent.
+* 7z is the documented one-shot fallback: input is spilled to disk in
+  chunks, then the engine's deterministic 7z writer materializes the
+  archive (and a 7z solid folder decodes as a unit on read). The same
+  applies to TAR.XZ buffering and to the pure-Ruby format writers when
+  `OMNIZIP_FORMATS_PURE_RUBY=1` / `OMNIZIP_EXTRACTION_PURE_RUBY=1` force
+  the fallback tier.
+
 === Ractors
 
 Runtime data falls into two categories. Global read-only data —

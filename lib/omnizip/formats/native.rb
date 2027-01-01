@@ -39,6 +39,21 @@ module Omnizip
           end
         end
 
+        # Whether the loaded engine exposes the bounded-memory TAR/ZIP
+        # stream writers (engine 0.21.169+).
+        def stream_writers_available?
+          available? &&
+            !defined?(Omnizip::Formats::Native::ZipStreamWriter).nil? &&
+            !defined?(Omnizip::Formats::Native::TarStreamWriter).nil?
+        end
+
+        # Whether the loaded engine exposes the deterministic 7z writer
+        # binding (`Formats::Native::SevenZipWriter`).
+        def seven_zip_writer_available?
+          available? &&
+            !defined?(Omnizip::Formats::Native::SevenZipWriter).nil?
+        end
+
         private
 
         def loaded?
