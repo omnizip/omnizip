@@ -186,9 +186,10 @@ RSpec.describe Omnizip::Streaming do
       described_class.compress_file(source, small)
       File.open(source, "rb") do |input|
         File.open(large, "wb") do |output|
-          Omnizip::Pipe.compress(input, output, format: :zip,
-                                 entry_name: "chunked.bin",
-                                 chunk_size: 1024)
+          Omnizip::Pipe.compress(
+            input, output,
+            format: :zip, entry_name: "chunked.bin", chunk_size: 1024
+          )
         end
       end
       restored_small = File.join(dir, "small.out")

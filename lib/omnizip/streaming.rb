@@ -240,8 +240,10 @@ module Omnizip
                                       **options)
           end
         else
-          Omnizip.compress_directory(input_dir, output_path, format: fmt,
-                                     recursive: recursive, **options)
+          Omnizip.compress_directory(
+            input_dir, output_path,
+            format: fmt, recursive: recursive, **options
+          )
         end
         output_path
       end
@@ -340,7 +342,7 @@ module Omnizip
                    )
                  else
                    Omnizip::Formats::Native::TarStreamWriter.create(
-                     output_path.to_s
+                     output_path.to_s,
                    )
                  end
         writer.add_file(entry_name, input_path.to_s, mtime, mode)
@@ -351,10 +353,10 @@ module Omnizip
       # the entry body in memory (one-shot fallback, documented).
       def legacy_compress_archive(fmt, input_path, output_path, **options)
         entry_name = options[:entry_name] || ::File.basename(input_path)
-        handler_options = options.reject do |key, _|
-          %i[entry_name chunk_size buffer_size compression level mtime mode
-             algorithm].include?(key)
-        end
+        handler_options = options.except(
+          :entry_name, :chunk_size, :buffer_size, :compression, :level,
+          :mtime, :mode, :algorithm
+        )
         Omnizip::ArchiveHandler.for(fmt).create(output_path, **handler_options) do |archive|
           archive.add(entry_name, input_path)
         end
@@ -376,7 +378,7 @@ module Omnizip
                    )
                  else
                    Omnizip::Formats::Native::TarStreamWriter.create(
-                     output_path.to_s
+                     output_path.to_s,
                    )
                  end
         root = ::File.expand_path(input_dir)
@@ -395,10 +397,10 @@ module Omnizip
 
       def legacy_compress_directory(fmt, input_dir, output_path, recursive,
                                     **options)
-        handler_options = options.reject do |key, _|
-          %i[entry_name chunk_size buffer_size compression level mtime mode
-             algorithm].include?(key)
-        end
+        handler_options = options.except(
+          :entry_name, :chunk_size, :buffer_size, :compression, :level,
+          :mtime, :mode, :algorithm
+        )
         root = ::File.expand_path(input_dir)
         Omnizip::ArchiveHandler.for(fmt).create(output_path, **handler_options) do |archive|
           walk_directory(root, recursive) do |full, rel, dir|
@@ -423,13 +425,13 @@ module Omnizip
         ::Dir.children(dir).sort.each do |entry|
           full = ::File.join(dir, entry)
           rel = full.delete_prefix("#{full_root}#{::File::SEPARATOR}")
-                   .tr("\\", "/")
+            .tr("\\", "/")
           if ::File.directory?(full) && !::File.symlink?(full)
-            block.call(full, rel, true)
+            yield(full, rel, true)
             walk_directory_entries(full_root, full, true, &block) if recursive
           elsif ::File.file?(full) ||
               (::File.symlink?(full) && !::File.directory?(full))
-            block.call(full, rel, false)
+            yield(full, rel, false)
           end
         end
       end

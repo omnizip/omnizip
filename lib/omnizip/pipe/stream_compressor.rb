@@ -165,7 +165,7 @@ module Omnizip
           method = "lzma2" if method == "seven_zip"
           if native_7z_writer?
             writer = Formats::Native::SevenZipWriter.create(archive_path,
-                                                           method)
+                                                            method)
             writer.add_file(entry_name, input_path,
                             @options[:mtime] ? @options[:mtime].to_i : 0, 0)
             writer.finish

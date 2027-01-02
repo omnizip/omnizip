@@ -36,6 +36,17 @@ module Omnizip
       # Default chunk size for streaming extraction (64KB)
       DEFAULT_CHUNK_SIZE = 64 * 1024
 
+      # Entries emitted by Dir.glob with FNM_DOTMATCH that are not real files
+      DOT_ENTRIES = [".", ".."].freeze
+
+      # Wrapper formats whose payload is a single compressed stream
+      INNER_FORMATS = {
+        tar_gz: :gzip,
+        tar_bz2: :bzip2,
+        tar_zst: :zstd,
+        tar_xz: :xz,
+      }.freeze
+
       attr_reader :input, :output_dir, :output, :options, :bytes_written
 
       # Initialize stream decompressor
@@ -128,7 +139,7 @@ module Omnizip
       # @return [Hash<String, Integer>] Filename => bytes mapping
       def decompress_to_directory
         FileUtils.mkdir_p(@output_dir)
-        result = with_spilled_archive do |archive_path|
+        with_spilled_archive do |archive_path|
           format = resolved_format(archive_path)
           case format
           when :zip
@@ -149,7 +160,6 @@ module Omnizip
             end
           end
         end
-        result
       rescue Omnizip::Error, Errno::ENOENT
         raise
       rescue StandardError => e
@@ -279,7 +289,7 @@ module Omnizip
 
       def stream_7z_to_output(archive_path)
         reader = Omnizip::Formats::SevenZip::Reader.new(archive_path,
-                                                       password: @password)
+                                                        password: @password)
         reader.open
         entries = reader.entries.reject do |e|
           e.name.nil? || e.name.empty? || e.directory?
@@ -303,7 +313,7 @@ module Omnizip
 
       def extract_7z_directory(archive_path)
         reader = Omnizip::Formats::SevenZip::Reader.new(archive_path,
-                                                       password: @password)
+                                                        password: @password)
         reader.open
         entries = reader.entries.reject { |e| e.name.nil? || e.name.empty? }
         extracted = {}
@@ -352,7 +362,7 @@ module Omnizip
           max_total_size: @options[:max_total_size],
           max_entry_size: @options[:max_entry_size],
           max_entry_count: @options[:max_entry_count],
-          max_ratio: @options[:max_ratio],
+          max_ratio: @options[:max_ratio]
         )
       end
 
@@ -426,7 +436,7 @@ module Omnizip
         root = File.expand_path(stage)
         Dir.glob(File.join(root, "**", "*"), File::FNM_DOTMATCH).sort.each do |path|
           base = File.basename(path)
-          next if base == "." || base == ".."
+          next if DOT_ENTRIES.include?(base)
 
           rel = path.delete_prefix("#{root}/")
           next if rel.empty?
@@ -439,7 +449,7 @@ module Omnizip
         root = File.expand_path(stage)
         Dir.glob(File.join(root, "**", "*"), File::FNM_DOTMATCH).sort.filter_map do |path|
           base = File.basename(path)
-          next if base == "." || base == ".."
+          next if DOT_ENTRIES.include?(base)
           next unless File.file?(path) && !File.symlink?(path)
 
           [path.delete_prefix("#{root}/"), path]
@@ -505,12 +515,7 @@ module Omnizip
       end
 
       def inner_format(format)
-        case format
-        when :tar_gz then :gzip
-        when :tar_bz2 then :bzip2
-        when :tar_zst then :zstd
-        when :tar_xz then :xz
-        end
+        INNER_FORMATS[format]
       end
 
       def decompress_single_to_file(input_path, format, out_path)

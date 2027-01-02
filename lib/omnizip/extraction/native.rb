@@ -61,7 +61,7 @@ module Omnizip
             archive_path.to_s, output_dir.to_s,
             buffer_size.to_i,
             max_total_size.to_i, max_entry_size.to_i,
-            max_entry_count.to_i, max_ratio.to_i,
+            max_entry_count.to_i, max_ratio.to_i
           )
         end
 
