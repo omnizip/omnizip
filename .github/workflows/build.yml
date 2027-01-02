@@ -126,7 +126,7 @@ jobs:
           gem list standard || true
 
       - name: RuboCop plugin diagnostics
-        if: runner.os == 'Linux' && matrix.ruby-version == '3.4'
+        if: runner.os == 'Linux' && matrix.ruby-version == '4.1'
         run: |
           echo "--- gems declaring default_lint_roller_plugin ---"
           ruby -e 'Gem::Specification.find_all.to_a.each { |s| p = s.metadata["default_lint_roller_plugin"]; puts "#{s.name}-#{s.version} -> #{p}" if p }'
