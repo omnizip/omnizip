@@ -82,6 +82,11 @@ jobs:
           # (and --attestation); sigstore-cli is the signer it invokes.
           gem update --system 4.1.4
           gem install --no-document sigstore-cli -v 0.3.0
+          # protobug 0.2.0 passes JSON.parse options (allow_blank,
+          # create_additions, allow_nan, allow_infinity) that Ruby 4.1's
+          # json 3.x rejects; the defaults are equivalent. Patch the
+          # installed gem until protobug ships a Ruby 4.1-compatible release.
+          ruby -e "require 'rubygems'; path = File.join(Gem::Specification.find_by_name('protobug').full_gem_path, 'lib/protobug/message.rb'); source = File.read(path); patched = source.sub('JSON.parse(json, allow_blank: false, create_additions: false, allow_nan: false, allow_infinity: false)', 'JSON.parse(json)'); File.write(path, patched) unless patched == source"
           ruby -e 'abort("RubyGems 4.1+ required for attestations") unless Gem::Version.new(Gem::VERSION) >= Gem::Version.new("4.1.0")'
           gem exec --conservative sigstore-cli help >/dev/null
 
