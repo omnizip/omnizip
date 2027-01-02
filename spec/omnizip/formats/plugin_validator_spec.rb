@@ -11,7 +11,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
         version: "1.0.0",
         author: "Test Author",
         description: "A valid test plugin",
-        formats_version: "~> 0.1",
+        formats_version: "~> 1.0",
       }
     end
 
@@ -120,7 +120,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
         version: "1.0.0",
         author: "Test Author",
         description: "Test description",
-        formats_version: "~> 0.1",
+        formats_version: "~> 1.0",
       }
     end
 
@@ -314,7 +314,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
             version: "1.0.0",
             author: "Author",
             description: "Dangerous plugin",
-            formats_version: "~> 0.1",
+            formats_version: "~> 1.0",
           }
         end
 
@@ -340,7 +340,7 @@ RSpec.describe Omnizip::Formats::PluginValidator do
             version: "1.0.0",
             author: "Author",
             description: "Anonymous plugin",
-            formats_version: "~> 0.1",
+            formats_version: "~> 1.0",
           }
         end
 
