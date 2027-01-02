@@ -228,8 +228,9 @@ worker.value # .take on Ruby 3.x
 (`omnizip/formats/plugins`), loads the ffi binding, and requires the native
 extensions on the main Ractor — call it on every Ruby version if you use
 plugins or want Ruby 3.3 workers to reach the native tiers. Format-spec and
-model loading inside a Ractor need lutaml-model 0.12.29 or newer (the
-gemspec floor). Registrations and configuration changes made inside a
+model loading inside a Ractor need lutaml 0.12.29 or newer; the gemspec
+tracks the lutaml 0.12 line alongside moxml ~> 0.7. Registrations and
+configuration changes made inside a
 Ractor apply to that Ractor only. PPMd8 is engine-only: without the cdylib
 it raises `Omnizip::RustBackendRequiredError` instead of producing output
 the decoder cannot read.
@@ -255,8 +256,8 @@ Python, TypeScript and Ruby packages all publish `1.0.0` on engine
 
 After 1.0.0, engine changes bump the engine version and every runtime
 package that bundles the same engine. A runtime-only iteration bumps that
-binding's patch version independently — for example the gem `1.0.1` still
-bundling engine `1.0.0`. The exact engine version is recorded in the gem's
+binding's patch version independently — for example the gem `1.0.2` still
+bundling engine `1.0.1`. The exact engine version is recorded in the gem's
 metadata (`engine_version`) and SBOM, and exposed at runtime as
 `Omnizip.engine_version` / `Omnizip::ENGINE_VERSION` (`Omnizip::VERSION`
 reports the gem's own version; `Omnizip::Implementations::Rust::Library.dylib_version`
