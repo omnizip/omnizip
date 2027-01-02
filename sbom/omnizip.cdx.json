@@ -37,11 +37,11 @@
       "version": "0.5.0"
     },
     {
-      "bom-ref": "pkg:gem/bigdecimal@4.1.3",
+      "bom-ref": "pkg:gem/bigdecimal@4.1.4",
       "name": "bigdecimal",
-      "purl": "pkg:gem/bigdecimal@4.1.3",
+      "purl": "pkg:gem/bigdecimal@4.1.4",
       "type": "library",
-      "version": "4.1.3"
+      "version": "4.1.4"
     },
     {
       "bom-ref": "pkg:gem/bindata@3.0.1",
@@ -79,11 +79,11 @@
       "version": "1.12.2"
     },
     {
-      "bom-ref": "pkg:gem/canon@0.3.132",
+      "bom-ref": "pkg:gem/canon@0.3.162",
       "name": "canon",
-      "purl": "pkg:gem/canon@0.3.132",
+      "purl": "pkg:gem/canon@0.3.162",
       "type": "library",
-      "version": "0.3.132"
+      "version": "0.3.162"
     },
     {
       "bom-ref": "pkg:cargo/cexpr@0.6.0",
@@ -163,11 +163,11 @@
       "version": "0.2.2"
     },
     {
-      "bom-ref": "pkg:gem/csv@3.3.6",
+      "bom-ref": "pkg:gem/csv@3.4.0",
       "name": "csv",
-      "purl": "pkg:gem/csv@3.3.6",
+      "purl": "pkg:gem/csv@3.4.0",
       "type": "library",
-      "version": "3.3.6"
+      "version": "3.4.0"
     },
     {
       "bom-ref": "pkg:cargo/ctr@0.10.1",
@@ -233,11 +233,11 @@
       "version": "0.1.0"
     },
     {
-      "bom-ref": "pkg:gem/fractor@0.1.11",
+      "bom-ref": "pkg:gem/fractor@0.1.15",
       "name": "fractor",
-      "purl": "pkg:gem/fractor@0.1.11",
+      "purl": "pkg:gem/fractor@0.1.15",
       "type": "library",
-      "version": "0.1.11"
+      "version": "0.1.15"
     },
     {
       "bom-ref": "pkg:cargo/glob@0.3.4",
@@ -275,13 +275,6 @@
       "version": "0.13.0"
     },
     {
-      "bom-ref": "pkg:gem/json@3.0.2",
-      "name": "json",
-      "purl": "pkg:gem/json@3.0.2",
-      "type": "library",
-      "version": "3.0.2"
-    },
-    {
       "bom-ref": "pkg:cargo/lazy_static@1.5.1",
       "name": "lazy_static",
       "purl": "pkg:cargo/lazy_static@1.5.1",
@@ -289,11 +282,11 @@
       "version": "1.5.1"
     },
     {
-      "bom-ref": "pkg:gem/leptris@1.9.467.0",
+      "bom-ref": "pkg:gem/leptris@1.10.38.0",
       "name": "leptris",
-      "purl": "pkg:gem/leptris@1.9.467.0",
+      "purl": "pkg:gem/leptris@1.10.38.0",
       "type": "library",
-      "version": "1.9.467.0"
+      "version": "1.10.38.0"
     },
     {
       "bom-ref": "pkg:cargo/libc@0.2.192",
@@ -310,11 +303,11 @@
       "version": "0.8.9"
     },
     {
-      "bom-ref": "pkg:gem/liquid@5.14.0",
+      "bom-ref": "pkg:gem/liquid@5.14.1",
       "name": "liquid",
-      "purl": "pkg:gem/liquid@5.14.0",
+      "purl": "pkg:gem/liquid@5.14.1",
       "type": "library",
-      "version": "5.14.0"
+      "version": "5.14.1"
     },
     {
       "bom-ref": "pkg:gem/logger@1.7.0",
@@ -324,11 +317,11 @@
       "version": "1.7.0"
     },
     {
-      "bom-ref": "pkg:gem/lutaml@0.12.48",
+      "bom-ref": "pkg:gem/lutaml@0.12.84",
       "name": "lutaml",
-      "purl": "pkg:gem/lutaml@0.12.48",
+      "purl": "pkg:gem/lutaml@0.12.84",
       "type": "library",
-      "version": "0.12.48"
+      "version": "0.12.84"
     },
     {
       "bom-ref": "pkg:cargo/magnus@0.9.5",
@@ -387,11 +380,11 @@
       "version": "0.9.1"
     },
     {
-      "bom-ref": "pkg:gem/moxml@0.6.71",
+      "bom-ref": "pkg:gem/moxml@0.6.99",
       "name": "moxml",
-      "purl": "pkg:gem/moxml@0.6.71",
+      "purl": "pkg:gem/moxml@0.6.99",
       "type": "library",
-      "version": "0.6.71"
+      "version": "0.6.99"
     },
     {
       "bom-ref": "pkg:cargo/nom@7.1.3",
@@ -401,11 +394,11 @@
       "version": "7.1.3"
     },
     {
-      "bom-ref": "pkg:cargo/omnizip@0.21.171",
+      "bom-ref": "pkg:cargo/omnizip@1.0.0",
       "name": "omnizip",
-      "purl": "pkg:cargo/omnizip@0.21.171",
+      "purl": "pkg:cargo/omnizip@1.0.0",
       "type": "library",
-      "version": "0.21.171"
+      "version": "1.0.0"
     },
     {
       "bom-ref": "pkg:gem/ostruct@0.6.3",
@@ -422,11 +415,11 @@
       "version": "2.3.0"
     },
     {
-      "bom-ref": "pkg:gem/parsanol@1.7.4.0",
+      "bom-ref": "pkg:gem/parsanol@1.8.44.0",
       "name": "parsanol",
-      "purl": "pkg:gem/parsanol@1.7.4.0",
+      "purl": "pkg:gem/parsanol@1.8.44.0",
       "type": "library",
-      "version": "1.7.4.0"
+      "version": "1.8.44.0"
     },
     {
       "bom-ref": "pkg:cargo/pbkdf2@0.13.0",
@@ -434,6 +427,13 @@
       "purl": "pkg:cargo/pbkdf2@0.13.0",
       "type": "library",
       "version": "0.13.0"
+    },
+    {
+      "bom-ref": "pkg:gem/precono@0.1.12",
+      "name": "precono",
+      "purl": "pkg:gem/precono@0.1.12",
+      "type": "library",
+      "version": "0.1.12"
     },
     {
       "bom-ref": "pkg:cargo/proc-macro2@1.0.107",
@@ -513,18 +513,18 @@
       "version": "0.8.12"
     },
     {
-      "bom-ref": "pkg:gem/rexml@3.4.7",
+      "bom-ref": "pkg:gem/rexml@3.4.9",
       "name": "rexml",
-      "purl": "pkg:gem/rexml@3.4.7",
+      "purl": "pkg:gem/rexml@3.4.9",
       "type": "library",
-      "version": "3.4.7"
+      "version": "3.4.9"
     },
     {
-      "bom-ref": "pkg:gem/rubyzip@3.7.0",
+      "bom-ref": "pkg:gem/rubyzip@3.10.2",
       "name": "rubyzip",
-      "purl": "pkg:gem/rubyzip@3.7.0",
+      "purl": "pkg:gem/rubyzip@3.10.2",
       "type": "library",
-      "version": "3.7.0"
+      "version": "3.10.2"
     },
     {
       "bom-ref": "pkg:cargo/rustc-hash@2.1.5",
@@ -576,11 +576,11 @@
       "version": "0.3.10"
     },
     {
-      "bom-ref": "pkg:gem/strscan@3.1.8",
+      "bom-ref": "pkg:gem/strscan@3.2.1",
       "name": "strscan",
-      "purl": "pkg:gem/strscan@3.1.8",
+      "purl": "pkg:gem/strscan@3.2.1",
       "type": "library",
-      "version": "3.1.8"
+      "version": "3.2.1"
     },
     {
       "bom-ref": "pkg:cargo/syn@2.0.119",
@@ -674,20 +674,20 @@
       "version": "0.2.1"
     },
     {
-      "bom-ref": "pkg:gem/yeptris@0.6.107.4",
+      "bom-ref": "pkg:gem/yeptris@0.6.129.0",
       "name": "yeptris",
-      "purl": "pkg:gem/yeptris@0.6.107.4",
+      "purl": "pkg:gem/yeptris@0.6.129.0",
       "type": "library",
-      "version": "0.6.107.4"
+      "version": "0.6.129.0"
     }
   ],
   "metadata": {
     "component": {
-      "bom-ref": "pkg:gem/omnizip@0.4.72",
+      "bom-ref": "pkg:gem/omnizip@1.0.0",
       "name": "omnizip",
-      "purl": "pkg:gem/omnizip@0.4.72",
+      "purl": "pkg:gem/omnizip@1.0.0",
       "type": "application",
-      "version": "0.4.72"
+      "version": "1.0.0"
     },
     "properties": [
       {
@@ -696,10 +696,10 @@
       },
       {
         "name": "omnizip:engine-crate",
-        "value": "pkg:cargo/omnizip@0.21.171 (also the source of the omnizip-ffi cdylib vendored into platform gems)"
+        "value": "pkg:cargo/omnizip@1.0.0 (also the source of the omnizip-ffi cdylib vendored into platform gems)"
       }
     ],
-    "timestamp": "2027-01-01T10:30:00Z",
+    "timestamp": "2027-01-02T01:58:36Z",
     "tools": [
       {
         "name": "scripts/generate_sbom.py",
@@ -708,7 +708,7 @@
       }
     ]
   },
-  "serialNumber": "urn:uuid:71383eee-d44e-5aff-b2e2-697faefe7df9",
+  "serialNumber": "urn:uuid:86dbef97-f4de-5ef4-b02a-22902268141a",
   "specVersion": "1.5",
   "version": 1
 }

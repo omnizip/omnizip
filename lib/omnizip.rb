@@ -18,6 +18,7 @@
 
 module Omnizip
   autoload :VERSION, "omnizip/version"
+  autoload :ENGINE_VERSION, "omnizip/version"
   autoload :Backends, "omnizip/backends"
   autoload :Context, "omnizip/context"
   autoload :LutamlRactor, "omnizip/lutaml_ractor"
@@ -163,6 +164,13 @@ end
 Omnizip::Convenience
 
 module Omnizip
+  # The engine version this gem release bundles or targets. The gem's own
+  # SemVer is Omnizip::VERSION; a runtime-only iteration bumps VERSION's
+  # patch while ENGINE_VERSION stays on the engine release.
+  def self.engine_version
+    ENGINE_VERSION
+  end
+
   # The current Ractor's runtime context: where all mutable library
   # state lives (registries, caches, configuration, native probes).
   # Global read-only data (constants, frozen tables, classes) is shared
