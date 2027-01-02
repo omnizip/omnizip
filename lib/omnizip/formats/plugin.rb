@@ -19,7 +19,7 @@ module Omnizip
     #         version: "1.0.0",
     #         author: "Your Name",
     #         description: "Adds custom compression algorithm",
-    #         formats_version: "~> 0.1"
+    #         formats_version: "~> 1.0"
     #       }
     #     end
     #
@@ -65,7 +65,7 @@ module Omnizip
       #       version: "1.0.0",
       #       author: "Your Name",
       #       description: "Plugin description",
-      #       formats_version: "~> 0.1"
+      #       formats_version: "~> 1.0"
       #     }
       #   end
       #
@@ -76,7 +76,7 @@ module Omnizip
       #       version: "2.0.0",
       #       author: "Developer",
       #       description: "Advanced features",
-      #       formats_version: ">= 0.1.0",
+      #       formats_version: ">= 1.0.0",
       #       homepage: "https://example.com",
       #       license: "MIT",
       #       dependencies: ["other-plugin >= 1.0"],
