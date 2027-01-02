@@ -24,9 +24,13 @@ end
 # The native Rust extensions (formats_native, extraction_native):
 # rake-compiler drives the compile, and the cross-gem dock derives the
 # native:<platform> tasks from RUBY_TARGET. The docs bundle
-# (gemfiles/docs.gemfile) does not include rb_sys and only runs
+# (gemfiles/docs.gemfile) does not include rake-compiler and only runs
 # docs:build, so the task definitions are skipped when it is absent.
+# Require rake/extensiontask first: rb_sys/extensiontask aborts with
+# SystemExit (not LoadError) when rake-compiler is missing, even when
+# rb_sys itself is visible on the load path.
 begin
+  require "rake/extensiontask"
   require "rb_sys/extensiontask"
 rescue LoadError
   nil
