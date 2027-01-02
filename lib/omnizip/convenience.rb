@@ -108,8 +108,8 @@ module Omnizip
 
       if options.delete(:streaming)
         return Omnizip::Streaming.compress_directory(
-          input_dir, output_path, format: format, recursive: recursive,
-          **options
+          input_dir, output_path,
+          format: format, recursive: recursive, **options
         )
       end
 

@@ -31,7 +31,7 @@ RSpec.describe Omnizip::Algorithms::LZ4 do
     end
 
     it "produces deterministic bytes" do
-      data = (0..4095).map { |i| (i * 17 + 5) & 0xff }.pack("C*")
+      data = (0..4095).map { |i| ((i * 17) + 5) & 0xff }.pack("C*")
       expect(described_class.compress(data)).to eq(described_class.compress(data))
     end
 
@@ -51,7 +51,7 @@ RSpec.describe Omnizip::Algorithms::LZ4 do
 
   context "without the Rust engine backend" do
     it "raises a clear error instead of silently changing format" do
-      previous = ENV["OMNIZIP_NO_RUST"]
+      previous = ENV.fetch("OMNIZIP_NO_RUST", nil)
       ENV["OMNIZIP_NO_RUST"] = "1"
       expect { described_class.compress("abc") }
         .to raise_error(Omnizip::CompressionError, /requires the Rust engine backend/)
