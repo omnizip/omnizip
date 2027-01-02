@@ -683,11 +683,11 @@
   ],
   "metadata": {
     "component": {
-      "bom-ref": "pkg:gem/omnizip@0.4.68",
+      "bom-ref": "pkg:gem/omnizip@0.4.71",
       "name": "omnizip",
-      "purl": "pkg:gem/omnizip@0.4.68",
+      "purl": "pkg:gem/omnizip@0.4.71",
       "type": "application",
-      "version": "0.4.68"
+      "version": "0.4.71"
     },
     "properties": [
       {
