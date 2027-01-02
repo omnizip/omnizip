@@ -29,7 +29,7 @@ jobs:
           python-version: "3.11"
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: "4.1"
           bundler-cache: false
       - name: Validate the committed SBOM
         run: python3 scripts/validate_sbom.py --min-components 1 sbom/omnizip.cdx.json

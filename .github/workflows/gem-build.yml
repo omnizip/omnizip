@@ -90,7 +90,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: "4.1"
 
       # The dock image: rake-compiler-dock 1.13.0 (released 2026-12-26) adds
       # Ruby 4.1.0 final cross rubies (ABI 8) for every platform, Windows
@@ -174,7 +174,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: "3.4"
+          ruby-version: "4.1"
           bundler-cache: true
 
       - name: Resolve the rust release tag
@@ -219,7 +219,7 @@ jobs:
           if-no-files-found: error
 
   smoke:
-    name: Smoke ${{ matrix.gem }} (ruby ${{ matrix.ruby || '3.4' }})
+    name: Smoke ${{ matrix.gem }} (ruby ${{ matrix.ruby || '4.1' }})
     needs: build
     runs-on: ${{ matrix.os }}
     # aarch64-mingw-ucrt is a REQUIRED leg since canon 0.3.64 dropped
@@ -236,11 +236,6 @@ jobs:
           - { gem: "x86_64-darwin", os: macos-15-intel }
           - { gem: "x64-mingw-ucrt", os: windows-latest }
           - { gem: "aarch64-mingw-ucrt", os: windows-11-arm }
-          # Ruby 4.1 ABI load + Ractor::Port smoke legs (setup-ruby
-          # indexes 4.1.0 final for Linux and macOS; Windows 4.1
-          # runners are not published yet, matching build.yml).
-          - { gem: "x86_64-linux", os: ubuntu-latest, ruby: "4.1" }
-          - { gem: "arm64-darwin", os: macos-15, ruby: "4.1" }
     steps:
       - uses: actions/checkout@v4
         with:
@@ -255,7 +250,7 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: ${{ matrix.ruby || '3.4' }}
+          ruby-version: ${{ matrix.ruby || '4.1' }}
 
       - uses: actions/download-artifact@v4
         with:
