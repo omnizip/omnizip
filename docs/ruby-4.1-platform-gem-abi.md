@@ -118,9 +118,10 @@ In this repository:
   0.9.4 `c_long` cast broke on the dock's 64-bit `rb_len_t`); the gem
   builds from the same 1.13.0 dock image and asserts the 4.1 binary is
   present in both native extensions.
-- `omnizip.gemspec` floors `rb_sys ~> 0.9.130` and `lutaml ~> 0.12.48`
-  (the first lutaml release built without the preview1 Ruby 4.1
-  platform leg; see the gemspec comment and #236).
+- `omnizip.gemspec` floors `rb_sys ~> 0.9.130` and requires `lutaml ~> 0.12`
+  alongside `moxml ~> 0.7` (fresh resolution takes lutaml 0.12.90+, which
+  needs moxml 0.7; lutaml 0.12.48 was the first release built without the
+  preview1 Ruby 4.1 platform leg, see the gemspec comment and #236).
 - Ruby 4.1.0 final changed the native ABI relative to the preview1
   builds (ABI 8 vs ABI 5). A release Ruby compiles no ABI gate, so a
   native binary built from a preview would load and then abort; the

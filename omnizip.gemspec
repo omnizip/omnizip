@@ -61,18 +61,19 @@ Gem::Specification.new do |spec|
   spec.add_dependency "ffi", "~> 1.17.4"
   spec.add_dependency "fractor", "~> 0.1.11"
   # Lutaml::Model backs Omnizip::Models and the format specifications.
+  # Track the lutaml 0.12 minor line alongside moxml ~> 0.7 (lutaml
+  # releases that allow moxml 0.7 are required for fresh resolution).
   # 0.12.29 is the first release whose schema metadata is Ractor-shareable
   # (earlier releases keep it in class instance variables and Proc
   # defaults, so every model raises Ractor::IsolationError in a worker);
   # before 0.8 the :symbol attribute type is unregistered as well.
-  # 0.12.48 is the first release built without the preview1 Ruby 4.1
-  # platform leg (0.12.44 and 0.12.47 shipped 4.1/ bundles cross-built from
-  # the dock image's 4.1.0-preview1, ABI 5; a release Ruby compiles no ABI
-  # gate, so on 4.1.0 final the native plan lane loaded and segfaulted,
-  # #236). On Ruby 4.1 it resolves the source gem, which compiles against
-  # the running Ruby or installs no-op without a toolchain.
-  spec.add_dependency "lutaml", "~> 0.12.48"
+  # Releases before 0.12.48 carried the preview1 Ruby 4.1 platform leg
+  # (0.12.44 and 0.12.47 shipped 4.1/ bundles cross-built from the dock
+  # image's 4.1.0-preview1, ABI 5; a release Ruby compiles no ABI gate, so
+  # on 4.1.0 final the native plan lane loaded and segfaulted, #236).
+  spec.add_dependency "lutaml", "~> 0.12"
   spec.add_dependency "marcel", "~> 2.1.0"
+  spec.add_dependency "moxml", "~> 0.7"
   # Build/runtime dependency of the native extensions (extconf requires
   # rb_sys/mkmf at source-gem install time).
   spec.add_dependency "rb_sys", "~> 0.9.130"
