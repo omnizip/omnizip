@@ -2,7 +2,12 @@
 
 RSpec.describe Omnizip do
   it "has a version number" do
-    expect(Omnizip::VERSION).not_to be_nil
+    expect(Omnizip::VERSION).to match(/\A\d+\.\d+\.\d+\z/)
+  end
+
+  it "reports the bundled engine version" do
+    expect(Omnizip.engine_version).to match(/\A\d+\.\d+\.\d+\z/)
+    expect(Omnizip.engine_version).to eq(Omnizip::ENGINE_VERSION)
   end
 
   it "defines the base Error class" do

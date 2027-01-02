@@ -246,6 +246,24 @@ are not asserted by the test suite. `Ractor::Port` and `Ractor#value` are
 available on Ruby 4.0+; JRuby and TruffleRuby have no Ractor API and skip
 the Ractor specs while keeping the thread and pure-Ruby fallbacks.
 
+== Versioning
+
+Omnizip uses https://semver.org/[Semantic Versioning] per package. The
+1.0.0 release is a lockstep release train: the Rust engine (`omnizip`),
+Python, TypeScript and Ruby packages all publish `1.0.0` on engine
+`1.0.0`.
+
+After 1.0.0, engine changes bump the engine version and every runtime
+package that bundles the same engine. A runtime-only iteration bumps that
+binding's patch version independently — for example the gem `1.0.1` still
+bundling engine `1.0.0`. The exact engine version is recorded in the gem's
+metadata (`engine_version`) and SBOM, and exposed at runtime as
+`Omnizip.engine_version` / `Omnizip::ENGINE_VERSION` (`Omnizip::VERSION`
+reports the gem's own version; `Omnizip::Implementations::Rust::Library.dylib_version`
+reports a loaded cdylib's version). Runtime iteration numbers are never
+encoded in the package version: hyphenated `{engine}-{runtime}` versions are
+SemVer pre-releases and four-part versions such as `1.0.0.1` are not SemVer.
+
 == Documentation
 
 * link:readme-docs/installation.adoc[Installation] ·
